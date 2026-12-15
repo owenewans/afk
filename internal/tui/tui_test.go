@@ -485,6 +485,17 @@ func TestThemeGrid(t *testing.T) {
 	if r.m.th.Name != "light" || r.m.scr != scChat {
 		t.Fatalf("theme = %s", r.m.th.Name)
 	}
+	// the choice is remembered in config.toml
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if c, _ := config.Load(r.paths); c.Theme == "light" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("theme was not written to config.toml")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 func TestItemsFromMessages(t *testing.T) {

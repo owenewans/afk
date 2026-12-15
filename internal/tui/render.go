@@ -52,9 +52,7 @@ func (m Model) View() tea.View {
 // always shown; reconnecting (or auto-attach, see Config) leads to the chat.
 func (m Model) connView() tea.View {
 	st := m.st
-	logo := lipgloss.JoinVertical(lipgloss.Left,
-		st.accent.Render("▄▀█ █▀▀ █▄▀"),
-		st.accent.Render("█▀█ █▀  █ █"))
+	logo := strings.Join(m.logoLines(m.spin, true), "\n")
 
 	action := lipgloss.NewStyle().Bold(true).Padding(0, 3).
 		Foreground(lipgloss.Color("#0a0a0a")).Background(lipgloss.Color(m.th.Accent)).Render("Reconnect")
@@ -199,12 +197,15 @@ func styleAll(lines []string, s lipgloss.Style) []string {
 }
 
 func (m Model) header() []string {
-	a := m.st.accent
-	return []string{
-		" " + a.Render("▄▀█ █▀▀ █▄▀"),
-		" " + a.Render("█▀█ █▀  █ █"),
-		"",
+	frame := m.spin
+	if frame > introTicks {
+		frame = 1 << 20
 	}
+	var out []string
+	for _, l := range m.logoLines(frame, false) {
+		out = append(out, " "+l)
+	}
+	return append(out, "")
 }
 
 func (m Model) chatLines() []string {

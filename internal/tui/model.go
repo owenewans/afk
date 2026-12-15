@@ -165,6 +165,12 @@ func (m Model) Init() tea.Cmd {
 	return textarea.Blink
 }
 
+// remember stores a choice in config.toml so the next launch starts with it.
+func (m Model) remember(key, value string) tea.Cmd {
+	paths := m.paths
+	return func() tea.Msg { _ = config.Set(paths, key, value); return nil }
+}
+
 func tick() tea.Cmd {
 	return tea.Tick(tickEvery, func(t time.Time) tea.Msg { return tickMsg(t) })
 }
@@ -210,7 +216,10 @@ func fire(cl *rpc.Client, method string, params any) tea.Cmd {
 }
 
 func (m Model) sendCmd(text string) tea.Cmd {
-	cl, sid, pick := m.cl, m.sid, m.pick
+	cl, sid, pick, think := m.cl, m.sid, m.pick, m.cfg.Thinking
+	if pick.model == "" { // nothing chosen in this run: use the remembered model
+		pick.provider, pick.model, _ = strings.Cut(m.cfg.Model, "/")
+	}
 	return func() tea.Msg {
 		ctx := context.Background()
 		var out sentMsg
@@ -227,6 +236,11 @@ func (m Model) sendCmd(text string) tea.Cmd {
 				return out
 			}
 			out.info, out.attach, id = &info, &res, info.ID
+			if think != "" && think != info.Thinking {
+				if cl.Call(ctx, proto.MSetThinking, proto.ThinkingParams{ID: id, Level: think}, nil) == nil {
+					info.Thinking = think
+				}
+			}
 		}
 		out.err = cl.Call(ctx, proto.MSend, proto.SendParams{ID: id, Text: text}, nil)
 		return out
@@ -239,8 +253,8 @@ func (m Model) needsTick() bool {
 	if m.ticking {
 		return false
 	}
-	if m.conn == connecting || (m.conn == connected && m.running) {
-		return true
+	if m.conn != connected || m.running || m.spin <= introTicks {
+		return true // the logo types itself in, then blinks while there is no connection
 	}
 	if m.scr == scMenu {
 		for _, it := range m.menu.items {
@@ -767,6 +781,7 @@ func (m Model) onMenuKey(key string, k tea.KeyPressMsg) (Model, tea.Cmd) {
 		m.menu.items = nil
 		if m.menu.kind == "theme" { // leaving a theme preview restores nothing: the preview is the choice
 			m.cfg.Theme = m.th.Name
+			return m, m.remember("theme", m.th.Name)
 		}
 	case "left":
 		m.moveCursor(0, -1)
@@ -805,21 +820,28 @@ func (m Model) selectMenu(it menuItem) (Model, tea.Cmd) {
 		prov, mod, _ := strings.Cut(it.id, "/")
 		m.pick.provider, m.pick.model = prov, mod
 		m.info.Provider, m.info.Model = prov, mod
+		m.cfg.Model = it.id
 		m.scr = scChat
+		save := m.remember("model", it.id)
 		if m.sid != "" {
-			return m, fire(m.cl, proto.MSetModel, proto.ModelParams{ID: m.sid, Provider: prov, Model: mod})
+			return m, tea.Batch(save, fire(m.cl, proto.MSetModel, proto.ModelParams{ID: m.sid, Provider: prov, Model: mod}))
 		}
+		return m, save
 	case "thinking":
 		m.info.Thinking = it.id
+		m.cfg.Thinking = it.id
 		m.scr = scChat
+		save := m.remember("thinking", it.id)
 		if m.sid != "" {
-			return m, fire(m.cl, proto.MSetThinking, proto.ThinkingParams{ID: m.sid, Level: it.id})
+			return m, tea.Batch(save, fire(m.cl, proto.MSetThinking, proto.ThinkingParams{ID: m.sid, Level: it.id}))
 		}
+		return m, save
 	case "theme":
 		m.th = themeByName(it.id)
 		m.st = newStyles(m.th)
 		m.cfg.Theme = it.id
 		m.scr = scChat
+		return m, m.remember("theme", it.id)
 	case "sessions":
 		m.scr = scChat
 		if it.id == "new" {
