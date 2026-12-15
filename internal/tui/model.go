@@ -253,8 +253,8 @@ func (m Model) needsTick() bool {
 	if m.ticking {
 		return false
 	}
-	if m.conn != connected || m.running || m.spin <= introTicks {
-		return true // the logo types itself in, then blinks while there is no connection
+	if m.conn != connected || m.running {
+		return true // the logo bubbles while there is no connection or the agent works
 	}
 	if m.scr == scMenu {
 		for _, it := range m.menu.items {

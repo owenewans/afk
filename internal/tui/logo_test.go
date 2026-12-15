@@ -7,30 +7,17 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-func plain(lines []string) string {
-	var out []string
-	for _, l := range lines {
-		out = append(out, strings.TrimRight(ansi.Strip(l), " "))
+func TestLogoIsSmallAndBubbles(t *testing.T) {
+	m := New(Options{})
+	a := m.logoLines(0, true)
+	if len(a) != 2 || ansi.StringWidth(a[0]) != logoW || ansi.StringWidth(a[1]) != logoW {
+		t.Fatalf("logo must be 2 lines of %d cells", logoW)
 	}
-	return strings.Join(out, "\n")
-}
-
-func TestLogoTypesItselfInThenBlinks(t *testing.T) {
-	m := New(Options{Config: Options{}.Config})
-	if got := plain(m.logoLines(0, true)); strings.TrimSpace(got) != "" {
-		t.Fatalf("frame 0 must be empty:\n%s", got)
+	if strings.Join(a, "") == strings.Join(m.logoLines(10, true), "") {
+		t.Fatal("alive logo must change between frames")
 	}
-	a, b := plain(m.logoLines(20, true)), plain(m.logoLines(introTicks, true))
-	if a == b || strings.TrimSpace(a) == "" {
-		t.Fatalf("the logo must grow between frames:\n%s\n--\n%s", a, b)
+	if strings.Join(m.logoLines(0, false), "") != strings.Join(m.logoLines(10, false), "") {
+		t.Fatal("idle logo must be static")
 	}
-	// the cursor blinks in loop mode and stays in static mode
-	on, off := plain(m.logoLines(logoCursor, true)), plain(m.logoLines(logoCursor+logoBlink, true))
-	if on == off {
-		t.Fatal("cursor must blink")
-	}
-	if plain(m.logoLines(logoCursor+logoBlink, false)) != on {
-		t.Fatal("the static logo keeps its cursor")
-	}
-	t.Log("\n" + on)
+	t.Log("\n" + ansi.Strip(a[0]) + "\n" + ansi.Strip(a[1]))
 }

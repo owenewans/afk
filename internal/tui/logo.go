@@ -1,62 +1,62 @@
 package tui
 
-import "strings"
+import (
+	"math"
+	"strings"
 
-// The logo is the pixel word "AFK" plus a cursor. Every pixel is a square of
-// two block characters. It types itself in once, column by column, and the
-// cursor then blinks while the screen has no connection (loop).
-
-var glyphs = map[rune][5]string{
-	'A': {".#.", "#.#", "###", "#.#", "#.#"},
-	'F': {"###", "#..", "##.", "#..", "#.."},
-	'K': {"#.#", "#.#", "##.", "#.#", "#.#"},
-}
-
-const (
-	logoStart  = 4  // ticks before the first letter
-	logoLetter = 9  // ticks between letters
-	logoColumn = 3  // ticks per pixel column inside a letter
-	logoFade   = 10 // ticks a fresh pixel takes to settle into the accent
-	logoCursor = 36 // tick at which the cursor appears
-	logoBlink  = 12 // ticks per blink phase
-	introTicks = 52 // after this the chat header is static
+	"charm.land/lipgloss/v2"
 )
 
-// logoLines renders the logo at animation tick `frame`. With loop the cursor
-// blinks; without it the cursor stays on once it has appeared.
-func (m Model) logoLines(frame int, loop bool) []string {
-	const rows, cols = 5, 15
-	var shown [rows][cols]float64
-	for i, ch := range "AFK" {
-		for y, line := range glyphs[ch] {
-			for x, c := range line {
-				if c != '#' {
-					continue
-				}
-				at := logoStart + i*logoLetter + x*logoColumn
-				if frame >= at {
-					shown[y][i*4+x] = min(1, float64(frame-at+1)/logoFade)
-				}
+// The logo is "AFK" in 3x4 square pixels, two pixel rows per text line, so it
+// is only two lines tall (like pi's). While something is going on the pixels
+// bubble: each one breathes between dim and accent with its own phase.
+
+var glyphs = [3][4]string{
+	{".#.", "#.#", "###", "#.#"}, // A
+	{"###", "#..", "##.", "#.."}, // F
+	{"#.#", "##.", "#.#", "#.#"}, // K
+}
+
+const logoW = 11 // 3 letters of 3 pixels with 1 pixel between them
+
+// logoLines renders the logo; with alive the pixels bubble at tick frame.
+func (m Model) logoLines(frame int, alive bool) []string {
+	var on [4][logoW]bool
+	for i, g := range glyphs {
+		for y, row := range g {
+			for x, c := range row {
+				on[y][i*4+x] = c == '#'
 			}
 		}
 	}
-	if frame >= logoCursor && (!loop || ((frame-logoCursor)/logoBlink)%2 == 0) {
-		for x := 12; x < 15; x++ {
-			shown[rows-1][x] = 1
+	colour := func(y, x int) string {
+		if !alive {
+			return m.th.Accent
 		}
+		// a cheap per-pixel phase so neighbours never move together
+		ph := float64((x*7+y*13)%11) / 11 * 2 * math.Pi
+		t := 0.5 + 0.5*math.Sin(float64(frame)*0.16+ph)
+		return mix(m.th.Dim, m.th.Accent, 0.25+0.75*t*t)
 	}
 
-	out := make([]string, rows)
-	for y := range out {
+	out := make([]string, 2)
+	for r := range out {
 		var b strings.Builder
-		for x := 0; x < cols; x++ {
-			if t := shown[y][x]; t > 0 {
-				b.WriteString(fgc(mix(m.th.Fg, m.th.Accent, t)).Render("██"))
-			} else {
-				b.WriteString("  ")
+		for x := 0; x < logoW; x++ {
+			top, bot := on[r*2][x], on[r*2+1][x]
+			switch {
+			case top && bot:
+				b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color(colour(r*2, x))).
+					Background(lipgloss.Color(colour(r*2+1, x))).Render("▀"))
+			case top:
+				b.WriteString(fgc(colour(r*2, x)).Render("▀"))
+			case bot:
+				b.WriteString(fgc(colour(r*2+1, x)).Render("▄"))
+			default:
+				b.WriteString(" ")
 			}
 		}
-		out[y] = strings.TrimRight(b.String(), " ")
+		out[r] = b.String()
 	}
 	return out
 }

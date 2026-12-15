@@ -197,12 +197,8 @@ func styleAll(lines []string, s lipgloss.Style) []string {
 }
 
 func (m Model) header() []string {
-	frame := m.spin
-	if frame > introTicks {
-		frame = 1 << 20
-	}
 	var out []string
-	for _, l := range m.logoLines(frame, false) {
+	for _, l := range m.logoLines(m.spin, m.running) {
 		out = append(out, " "+l)
 	}
 	return append(out, "")

@@ -1,18 +1,31 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 160" role="img" aria-labelledby="title">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 120" role="img" aria-labelledby="title">
   <title id="title">afk</title>
   <style>
-    .p{fill:#98a2b3;shape-rendering:crispEdges}
-    .l{animation:t 6s steps(1,end) infinite backwards}
-    .l2{animation-delay:.3s}.l3{animation-delay:.6s}
-    .c{animation:b 1s steps(1,end) infinite}
-    @keyframes t{0%{opacity:0}2%{opacity:1}88%{opacity:1}92%{opacity:0}100%{opacity:0}}
-    @keyframes b{0%{opacity:1}50%{opacity:0}}
-    @media (prefers-reduced-motion:reduce){.l{animation:none}.c{animation:none}}
+    rect{fill:#98a2b3;shape-rendering:crispEdges;animation:b 2.4s ease-in-out infinite}
+    @keyframes b{0%,100%{fill:#98a2b3}50%{fill:#4b5260}}
+    @media (prefers-reduced-motion:reduce){rect{animation:none}}
   </style>
-  <g class="p">
-    <g class="l"><rect x="50" y="30" width="20" height="20"/><rect x="30" y="50" width="20" height="20"/><rect x="70" y="50" width="20" height="20"/><rect x="30" y="70" width="20" height="20"/><rect x="50" y="70" width="20" height="20"/><rect x="70" y="70" width="20" height="20"/><rect x="30" y="90" width="20" height="20"/><rect x="70" y="90" width="20" height="20"/><rect x="30" y="110" width="20" height="20"/><rect x="70" y="110" width="20" height="20"/></g>
-    <g class="l l2"><rect x="110" y="30" width="20" height="20"/><rect x="130" y="30" width="20" height="20"/><rect x="150" y="30" width="20" height="20"/><rect x="110" y="50" width="20" height="20"/><rect x="110" y="70" width="20" height="20"/><rect x="130" y="70" width="20" height="20"/><rect x="110" y="90" width="20" height="20"/><rect x="110" y="110" width="20" height="20"/></g>
-    <g class="l l3"><rect x="190" y="30" width="20" height="20"/><rect x="230" y="30" width="20" height="20"/><rect x="190" y="50" width="20" height="20"/><rect x="230" y="50" width="20" height="20"/><rect x="190" y="70" width="20" height="20"/><rect x="210" y="70" width="20" height="20"/><rect x="190" y="90" width="20" height="20"/><rect x="230" y="90" width="20" height="20"/><rect x="190" y="110" width="20" height="20"/><rect x="230" y="110" width="20" height="20"/></g>
-    <rect class="c" x="270" y="110" width="60" height="20"/>
-  </g>
+  <rect x="40" y="20" width="20" height="20" style="animation-delay:-1.53s"/>
+  <rect x="20" y="40" width="20" height="20" style="animation-delay:-0.44s"/>
+  <rect x="60" y="40" width="20" height="20" style="animation-delay:-1.09s"/>
+  <rect x="20" y="60" width="20" height="20" style="animation-delay:-0.87s"/>
+  <rect x="40" y="60" width="20" height="20" style="animation-delay:-0.00s"/>
+  <rect x="60" y="60" width="20" height="20" style="animation-delay:-1.53s"/>
+  <rect x="20" y="80" width="20" height="20" style="animation-delay:-1.31s"/>
+  <rect x="60" y="80" width="20" height="20" style="animation-delay:-1.96s"/>
+  <rect x="100" y="20" width="20" height="20" style="animation-delay:-1.31s"/>
+  <rect x="120" y="20" width="20" height="20" style="animation-delay:-0.44s"/>
+  <rect x="140" y="20" width="20" height="20" style="animation-delay:-1.96s"/>
+  <rect x="100" y="40" width="20" height="20" style="animation-delay:-1.75s"/>
+  <rect x="100" y="60" width="20" height="20" style="animation-delay:-2.18s"/>
+  <rect x="120" y="60" width="20" height="20" style="animation-delay:-1.31s"/>
+  <rect x="100" y="80" width="20" height="20" style="animation-delay:-0.22s"/>
+  <rect x="180" y="20" width="20" height="20" style="animation-delay:-0.22s"/>
+  <rect x="220" y="20" width="20" height="20" style="animation-delay:-0.87s"/>
+  <rect x="180" y="40" width="20" height="20" style="animation-delay:-0.65s"/>
+  <rect x="200" y="40" width="20" height="20" style="animation-delay:-2.18s"/>
+  <rect x="180" y="60" width="20" height="20" style="animation-delay:-1.09s"/>
+  <rect x="220" y="60" width="20" height="20" style="animation-delay:-1.75s"/>
+  <rect x="180" y="80" width="20" height="20" style="animation-delay:-1.53s"/>
+  <rect x="220" y="80" width="20" height="20" style="animation-delay:-2.18s"/>
 </svg>
