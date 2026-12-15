@@ -17,6 +17,7 @@ import (
 	"github.com/owenewans/afk/internal/config"
 	"github.com/owenewans/afk/internal/daemon"
 	"github.com/owenewans/afk/internal/llm"
+	"github.com/owenewans/afk/internal/notes"
 	"github.com/owenewans/afk/internal/rpc"
 )
 
@@ -31,6 +32,9 @@ func run() error {
 	paths := config.NewPaths()
 	if err := os.MkdirAll(paths.Sessions(), 0o700); err != nil {
 		return err
+	}
+	if err := notes.Install(paths.Home); err != nil {
+		log.Printf("notes: %v", err)
 	}
 	cfg, err := config.Load(paths)
 	if err != nil {

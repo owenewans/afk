@@ -56,7 +56,12 @@ files
        directory. the project overrides the global note with the same path.
        an optional use: line in the frontmatter says when to read it. only
        a short index (path and condition) is put in the prompt; the model
-       reads a note with cat.
+       reads a note with cat. description: is read when there is no use:.
+
+       afkd rolls out its builtin notes into ~/.afk at start: commit,
+       documentation, readme, init, humanizer, attached-repositories and
+       learn-from-feedback. a note is written once; edits are kept and a
+       deleted note stays deleted (~/.afk/.installed).
 
 config (config.toml)
        theme          dark, gray, light or mono

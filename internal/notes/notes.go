@@ -81,7 +81,8 @@ func scan(root string, isGlobal bool) []Note {
 	return out
 }
 
-// use reads `use: ...` from optional --- frontmatter.
+// use reads `use: ...` from optional --- frontmatter; `description:` (the
+// skill format of other agents) is taken when there is no use line.
 func use(path string) string {
 	f, err := os.Open(path)
 	if err != nil {
@@ -92,20 +93,20 @@ func use(path string) string {
 	if !sc.Scan() || strings.TrimSpace(sc.Text()) != "---" {
 		return ""
 	}
+	desc := ""
 	for sc.Scan() {
 		l := strings.TrimSpace(sc.Text())
 		if l == "---" {
 			break
 		}
 		if v, ok := strings.CutPrefix(l, "use:"); ok {
-			v = strings.Trim(strings.TrimSpace(v), `"'`)
-			if len([]rune(v)) > maxUse {
-				v = string([]rune(v)[:maxUse])
-			}
-			return v
+			return clip(v)
+		}
+		if v, ok := strings.CutPrefix(l, "description:"); ok && desc == "" {
+			desc = clip(v)
 		}
 	}
-	return ""
+	return desc
 }
 
 // Index renders one line per note, capped. Empty when there are no notes.
@@ -126,4 +127,12 @@ func Index(ns []Note) string {
 		}
 	}
 	return b.String()
+}
+
+func clip(v string) string {
+	v = strings.Trim(strings.TrimSpace(v), `"'`)
+	if len([]rune(v)) > maxUse {
+		v = string([]rune(v)[:maxUse])
+	}
+	return v
 }
