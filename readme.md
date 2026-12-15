@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="asset/logo.svg" alt="afk logo" width="125">
+<img src="asset/logo.svg" alt="afk logo" width="80">
 
 </div>
 

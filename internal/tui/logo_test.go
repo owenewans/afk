@@ -10,8 +10,8 @@ import (
 func TestLogoIsSmallAndBubbles(t *testing.T) {
 	m := New(Options{})
 	a := m.logoLines(0, true)
-	if len(a) != 2 || ansi.StringWidth(a[0]) != logoW || ansi.StringWidth(a[1]) != logoW {
-		t.Fatalf("logo must be 2 lines of %d cells", logoW)
+	if len(a) != 3 || ansi.StringWidth(a[0]) != logoW || ansi.StringWidth(a[1]) != logoW {
+		t.Fatalf("logo must be 3 lines of %d cells", logoW)
 	}
 	if strings.Join(a, "") == strings.Join(m.logoLines(10, true), "") {
 		t.Fatal("alive logo must change between frames")
