@@ -175,6 +175,10 @@ type Compat struct {
 	ReasoningField string `json:"reasoning_field,omitempty"`  // "reasoning_content" | "reasoning"
 	DeveloperRole  bool   `json:"developer_role,omitempty"`
 	NoStreamUsage  bool   `json:"no_stream_usage,omitempty"`
+	// LevelSuffix: the upstream id is "<id>-<thinking level>" (Antigravity
+	// groups such as gemini-4-neon-low/-high/-xhigh), so one model is shown
+	// and the thinking level picks the variant.
+	LevelSuffix bool `json:"level_suffix,omitempty"`
 }
 
 // Model is one callable model on one endpoint.

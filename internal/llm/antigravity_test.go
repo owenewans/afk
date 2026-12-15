@@ -151,3 +151,18 @@ func TestAntigravityStreamErrorEnvelope(t *testing.T) {
 		t.Fatalf("want error event, got %+v", last)
 	}
 }
+
+func TestAntigravityGroupPicksVariantByLevel(t *testing.T) {
+	m := Model{ID: "gemini-4-neon", Reasoning: true, Efforts: []string{"low", "medium", "high", "xhigh"}, Compat: Compat{LevelSuffix: true}}
+	for lv, want := range map[Level]string{
+		LevelHigh: "gemini-4-neon-high", LevelXHigh: "gemini-4-neon-xhigh",
+		LevelOff: "gemini-4-neon-low", "": "gemini-4-neon-low", LevelMinimal: "gemini-4-neon-low",
+	} {
+		if got := agModelID(m, Request{Thinking: lv}); got != want {
+			t.Errorf("%q: %s, want %s", lv, got, want)
+		}
+	}
+	if got := agModelID(Model{ID: "gemini-3-flash", Efforts: []string{"low"}}, Request{Thinking: LevelHigh}); got != "gemini-3-flash" {
+		t.Errorf("a model without groups keeps its id: %s", got)
+	}
+}

@@ -10,31 +10,40 @@ import "github.com/owenewans/afk/internal/llm"
 // max_completion_tokens and thinking.levels are copied from there; a model
 // without thinking.levels takes a token budget instead (no Efforts). Two
 // entries from that file are left out: gemini-3.1-flash-image (an image
-// generator, no chat context) and the aliases that only differ by tier.
+// generator, no chat context) and gemini-3.8-flash-tiered (a tier alias).
+//
+// Ids ending in a thinking level are members of a group (CLIProxyAPI
+// parseAntigravityThinkingGroups: member id = group + "-" + level). They are
+// listed once under the group id; the thinking level picks the member.
 func antigravityProvider() Provider {
 	ep := []Endpoint{{API: "google-antigravity", BaseURL: llm.AntigravityBaseURL}}
+	group := []Endpoint{{API: "google-antigravity", BaseURL: llm.AntigravityBaseURL, Compat: llm.Compat{LevelSuffix: true}}}
 	m := func(id, name string, window, out int, reasoning bool, image bool, efforts ...string) Entry {
 		return Entry{ID: id, Name: name, Window: window, MaxOutput: out, Reasoning: reasoning, Efforts: efforts,
 			Image: image, Rec: "google-antigravity", Endpoints: ep}
+	}
+	g := func(id, name string, window, out int, efforts ...string) Entry {
+		e := m(id, name, window, out, true, true, efforts...)
+		e.Endpoints = group
+		return e
 	}
 	lmh := []string{"low", "medium", "high"}
 	return Provider{
 		ID: "antigravity", Name: "Google Antigravity", Account: true,
 		Models: []Entry{
-			m("claude-opus-5-5-high", "Claude Opus 5.5 (High)", 1000000, 128000, true, true, lmh...),
-			m("claude-sonnet-5-5-high", "Claude Sonnet 5.5 (High)", 1000000, 128000, true, true, lmh...),
-			m("claude-opus-4-6-thinking", "Claude Opus 4.6 (Thinking)", 200000, 64000, true, true),
-			m("claude-sonnet-4-6", "Claude Sonnet 4.6 (Thinking)", 200000, 64000, true, true),
-			m("gemini-4-argon-high", "Gemini 4 Argon", 1048576, 65536, true, true, lmh...),
-			m("gemini-4-carbon-high", "Gemini 4 Carbon", 1048576, 65536, true, true, lmh...),
-			m("gemini-4-hydrogen-xhigh", "Gemini 4 Hydrogen", 1048576, 65536, true, true, "low", "medium", "high", "xhigh"),
-			m("gemini-4-neon-xhigh", "Gemini 4 Neon", 1048576, 65536, true, true, "low", "medium", "high", "xhigh"),
-			m("gemini-3.8-flash-high", "Gemini 3.8 Flash", 1048576, 65536, true, true, lmh...),
-			m("gemini-3.8-flash-tiered", "Gemini 3.8 Flash (Tiered)", 1048576, 65536, true, true, lmh...),
+			g("claude-opus-5-5", "Claude Opus 5.5", 1000000, 128000, lmh...),
+			g("claude-sonnet-5-5", "Claude Sonnet 5.5", 1000000, 128000, lmh...),
+			m("claude-opus-4-6-thinking", "Claude Opus 4.6", 200000, 64000, true, true),
+			m("claude-sonnet-4-6", "Claude Sonnet 4.6", 200000, 64000, true, true),
+			g("gemini-4-argon", "Gemini 4 Argon", 1048576, 65536, lmh...),
+			g("gemini-4-carbon", "Gemini 4 Carbon", 1048576, 65536, lmh...),
+			g("gemini-4-hydrogen", "Gemini 4 Hydrogen", 1048576, 65536, "low", "medium", "high", "xhigh"),
+			g("gemini-4-neon", "Gemini 4 Neon", 1048576, 65536, "low", "medium", "high", "xhigh"),
+			g("gemini-3.8-flash", "Gemini 3.8 Flash", 1048576, 65536, lmh...),
 			m("gemini-3-flash", "Gemini 3 Flash", 1048576, 65536, true, true, "minimal", "low", "medium", "high"),
 			m("gemini-3.1-flash-lite", "Gemini 3.1 Flash Lite", 1048576, 65535, true, true, "minimal", "low", "medium", "high"),
 			m("gemini-3.5-flash-lite", "Gemini 3.5 Flash Lite", 1048576, 65535, true, true, "minimal", "low", "medium", "high"),
-			m("gpt-oss-120b-medium", "GPT-OSS 120B (Medium)", 114000, 32768, false, false),
+			m("gpt-oss-120b-medium", "GPT-OSS 120B", 114000, 32768, false, false),
 		},
 	}
 }

@@ -180,7 +180,7 @@ func antigravityEnvelope(m Model, auth Auth, r Request, req map[string]any) map[
 		"used_non_gemini_model":    strconv.FormatBool(nonGemini),
 	}
 	env := map[string]any{
-		"model":       m.ID,
+		"model":       agModelID(m, r),
 		"userAgent":   "antigravity",
 		"requestType": "agent",
 		"requestId":   fmt.Sprintf("agent/%s/%d/%s/%d", cascade, stamp, traj, lastStep+1),
@@ -190,6 +190,34 @@ func antigravityEnvelope(m Model, auth Auth, r Request, req map[string]any) map[
 		env["project"] = p
 	}
 	return env
+}
+
+// agLevel is the model's level closest to the requested one from below; off,
+// unset or anything lower than the lowest level gives the lowest level.
+func agLevel(m Model, r Request) string {
+	order := []string{"minimal", "low", "medium", "high", "xhigh", "max"}
+	want := -1
+	for i, o := range order {
+		if o == string(r.Thinking) {
+			want = i
+		}
+	}
+	for i := want; i >= 0; i-- {
+		for _, e := range m.Efforts {
+			if e == order[i] {
+				return e
+			}
+		}
+	}
+	return m.Efforts[0]
+}
+
+// agModelID is the id sent upstream: a group model gets its variant suffix.
+func agModelID(m Model, r Request) string {
+	if m.Compat.LevelSuffix && len(m.Efforts) > 0 {
+		return m.ID + "-" + agLevel(m, r)
+	}
+	return m.ID
 }
 
 // agNeedsPlaceholder is antigravitySchemaSanitizationFlags: Claude and the
@@ -373,30 +401,14 @@ func addPlaceholder(m map[string]any) {
 // output limit and under the model minimum thinking is dropped
 // (normalizeClaudeBudgetDoc).
 func agThinking(m Model, r Request, maxOut int) map[string]any {
+	if m.Compat.LevelSuffix && len(m.Efforts) > 0 { // a group variant always thinks at its level
+		return map[string]any{"includeThoughts": true, "thinkingLevel": strings.ToUpper(agLevel(m, r))}
+	}
 	if !m.Reasoning || r.Thinking == "" || r.Thinking == LevelOff {
 		return nil
 	}
 	if len(m.Efforts) > 0 {
-		want := string(r.Thinking)
-		lv := ""
-		order := []string{"minimal", "low", "medium", "high", "xhigh"}
-		idx := -1
-		for i, o := range order {
-			if o == want {
-				idx = i
-			}
-		}
-		for i := idx; i >= 0 && lv == ""; i-- {
-			for _, e := range m.Efforts {
-				if e == order[i] {
-					lv = e
-				}
-			}
-		}
-		if lv == "" {
-			lv = m.Efforts[0]
-		}
-		return map[string]any{"includeThoughts": true, "thinkingLevel": strings.ToUpper(lv)}
+		return map[string]any{"includeThoughts": true, "thinkingLevel": strings.ToUpper(agLevel(m, r))}
 	}
 	budget := levelBudget(r.Thinking)
 	if isClaudeID(m.ID) {
