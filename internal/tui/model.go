@@ -362,7 +362,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 			return m, nil
 		}
 		m.menu.url, m.menu.code = msg.res.URL, msg.res.Code
-		return m, nil
+		return m, copyCmd(msg.res.URL) // nobody can click a wrapped link: it is already on the clipboard
 
 	case noteMsg:
 		k := kNotice

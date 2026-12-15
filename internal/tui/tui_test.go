@@ -60,6 +60,8 @@ type rig struct {
 	ln    net.Listener
 }
 
+func init() { localTool = false }
+
 func newRig(t *testing.T, mutate func(*config.Config)) *rig {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "afkt")
@@ -413,7 +415,7 @@ func TestApiKeyLoginFlowAndThreeConfirmations(t *testing.T) {
 		r.key("enter")
 	}
 	r.until("the sign-in link", func(m Model) bool { return m.menu.stage == "oauth" && m.menu.url != "" })
-	if !strings.Contains(r.screen(), "Open this link") {
+	if !strings.Contains(r.screen(), "Link copied") {
 		t.Fatalf("screen:\n%s", r.screen())
 	}
 	// the browser comes back with the code

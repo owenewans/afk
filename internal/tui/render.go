@@ -353,7 +353,7 @@ func (m Model) menuBlock() (string, int) {
 		if mn.url == "" {
 			return lipgloss.JoinVertical(lipgloss.Left, title, "", st.dim.Render("starting")), 0
 		}
-		parts := []string{title, "", st.fg.Render("Open this link"), "", lipgloss.NewStyle().Width(w).Render(st.accent.Render(mn.url))}
+		parts := []string{title, "", st.fg.Render("Link copied, paste it in your browser"), "", lipgloss.NewStyle().Width(w).Render(st.accent.Render(mn.url))}
 		if mn.code != "" {
 			parts = append(parts, "", st.fg.Render("and enter "), st.accent.Bold(true).Render(mn.code))
 		}
