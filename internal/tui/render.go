@@ -19,12 +19,34 @@ func (m Model) View() tea.View {
 	if m.conn != connected {
 		return m.connView()
 	}
+	// lists take the whole screen: no input, rules or footer. Only the
+	// sessions grid keeps the meter, which shows the hovered session.
+	if m.scr == scMenu && m.menu.stage != "apikey" {
+		area := m.h
+		var tail []string
+		if m.menu.kind == "sessions" {
+			tail = []string{"", m.meterLine()}
+			area -= len(tail)
+		}
+		block, cur := m.menuBlock()
+		lines := strings.Split(padBlock(block), "\n")
+		if len(lines) > area { // a long list scrolls with the cursor
+			start := min(max(cur-area/2, 0), len(lines)-area)
+			lines = lines[start : start+area]
+		}
+		rows := strings.Split(lipgloss.Place(m.w, area, lipgloss.Center, lipgloss.Center, strings.Join(lines, "\n")), "\n")
+		v := tea.NewView(strings.Join(append(rows, tail...), "\n"))
+		v.AltScreen = true
+		v.WindowTitle = "afk"
+		return v
+	}
+
 	rule := m.st.accent.Render(strings.Repeat("─", m.w))
 	input := m.inputView()
 	pal := m.paletteLines()
 
-	// meter, rule, input, rule, footer
-	area := max(1, m.h-(1+1+lipgloss.Height(input)+1+1+len(pal)))
+	// gap, meter, rule, input, rule, footer
+	area := max(1, m.h-(1+1+1+lipgloss.Height(input)+1+1+len(pal)))
 
 	var rows []string
 	if m.scr == scMenu {
@@ -40,7 +62,7 @@ func (m Model) View() tea.View {
 		rows = append(head, viewWindow(m.chatLines(), max(1, area-len(head)), m.off)...)
 	}
 	rows = append(rows, pal...)
-	rows = append(rows, m.meterLine(), rule, input, rule, m.footerLine())
+	rows = append(rows, "", m.meterLine(), rule, input, rule, m.footerLine())
 
 	v := tea.NewView(strings.Join(rows, "\n"))
 	v.AltScreen = true
