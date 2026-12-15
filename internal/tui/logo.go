@@ -7,10 +7,11 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// The logo is a pixel crescent moon, drawn for terminal cells of about 1:2.3
-// (a half block is a little taller than wide), so it looks round on screen (away from keyboard), two pixel rows per
-// text line. While something is going on the pixels bubble: each one breathes
-// between dim and accent with its own phase.
+// The logo is a pixel crescent moon (away from keyboard), two pixel rows per
+// text line. A half block is a little taller than wide (cells are about
+// 1:2.3), so the moon is drawn wider than tall to look round on screen.
+// While something is going on the pixels bubble: each one breathes between
+// dim and accent with its own phase.
 
 var moon = []string{
 	"...#......",
