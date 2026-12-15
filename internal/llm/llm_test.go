@@ -229,9 +229,6 @@ func TestPermanentErrorIsNotRetriedAndOverflowDetected(t *testing.T) {
 	if calls.Load() != 1 || msg.Stop != StopError {
 		t.Fatalf("calls=%d stop=%s", calls.Load(), msg.Stop)
 	}
-	if !IsContextOverflow(&ProviderError{Status: 400, Body: msg.Err}) {
-		t.Fatalf("overflow not recognised in %q", msg.Err)
-	}
 }
 
 func TestTransformHandoff(t *testing.T) {

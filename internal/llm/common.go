@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -152,5 +151,3 @@ func Drivers(client *http.Client) map[string]Driver {
 		"google-antigravity":      &GoogleGenerateContent{HTTP: client, Envelope: true},
 	}
 }
-
-var errNoDriver = func(api string) error { return fmt.Errorf("no driver for api %q", api) }

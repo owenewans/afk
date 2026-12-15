@@ -44,7 +44,6 @@ func TestStaleDaemonIsDetected(t *testing.T) {
 		"same build":         {proto.PingResult{Build: cur}, false},
 		"other build, idle":  {proto.PingResult{Build: "old"}, true},
 		"other build, busy":  {proto.PingResult{Build: "old", Busy: true}, false},
-		"before PingResult":  {"pong", true},
 		"build id not known": {proto.PingResult{}, false},
 	} {
 		if got := stale(serve(t, tc.res)); got != tc.stale {

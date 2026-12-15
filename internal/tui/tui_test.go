@@ -75,7 +75,7 @@ func newRig(t *testing.T, mutate func(*config.Config)) *rig {
 	os.WriteFile(user, []byte(`[{"id":"test","name":"Test","env":["TEST_KEY"],"models":[
 		{"id":"m1","name":"M1","window":100000,"reasoning":true,"efforts":["low","high"],"endpoints":[{"api":"fake","base_url":"http://x"}],"rec":"fake"},
 		{"id":"m2","name":"M2","window":200000,"endpoints":[{"api":"fake","base_url":"http://x"}],"rec":"fake"}]}]`), 0o600)
-	cat, err := catalog.Load(user)
+	cat, err := catalog.LoadWith(user, "")
 	if err != nil {
 		t.Fatal(err)
 	}

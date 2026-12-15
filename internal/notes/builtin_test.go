@@ -21,9 +21,6 @@ func TestInstallRollsOutOnceAndRespectsTheUser(t *testing.T) {
 			t.Errorf("%s has no use line", n.Rel)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(g, "humanizer-license")); err != nil {
-		t.Error("the humanizer license must travel with it")
-	}
 
 	// the user edits one and deletes another
 	os.WriteFile(filepath.Join(g, "commit.md"), []byte("mine"), 0o644)
@@ -39,14 +36,5 @@ func TestInstallRollsOutOnceAndRespectsTheUser(t *testing.T) {
 	}
 	if idx := Index(Find(g, t.TempDir())); !strings.Contains(idx, "readme.md - writing or restyling") {
 		t.Errorf("index:\n%s", idx)
-	}
-}
-
-func TestDescriptionIsAUseFallback(t *testing.T) {
-	d := t.TempDir()
-	p := filepath.Join(d, "x.md")
-	os.WriteFile(p, []byte("---\nname: x\ndescription: when x happens\n---\nbody"), 0o644)
-	if got := use(p); got != "when x happens" {
-		t.Fatalf("use = %q", got)
 	}
 }

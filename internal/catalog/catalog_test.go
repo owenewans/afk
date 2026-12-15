@@ -11,7 +11,7 @@ import (
 var have = func(api string) bool { return api == "anthropic-messages" || api == "openai-completions" }
 
 func TestEmbeddedSnapshotResolvesRealModels(t *testing.T) {
-	c, err := Load("")
+	c, err := LoadWith("", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestUserFileOverridesAndAddsModels(t *testing.T) {
 	f := filepath.Join(t.TempDir(), "models.json")
 	os.WriteFile(f, []byte(`[{"id":"anthropic","models":[{"id":"claude-fable-5-2","window":42,"endpoints":[{"api":"anthropic-messages","base_url":"http://proxy"}],"rec":"anthropic-messages"}]},
 	 {"id":"local","name":"Local","env":[],"models":[{"id":"llama","window":8000,"endpoints":[{"api":"openai-completions","base_url":"http://localhost:11434/v1"}]}]}]`), 0o600)
-	c, err := Load(f)
+	c, err := LoadWith(f, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestUserFileOverridesAndAddsModels(t *testing.T) {
 }
 
 func TestCopilotModelsRouteThroughCopilotDrivers(t *testing.T) {
-	c, err := Load("")
+	c, err := LoadWith("", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestCopilotModelsRouteThroughCopilotDrivers(t *testing.T) {
 }
 
 func TestCodexAccountModelsResolve(t *testing.T) {
-	c, err := Load("")
+	c, err := LoadWith("", "")
 	if err != nil {
 		t.Fatal(err)
 	}

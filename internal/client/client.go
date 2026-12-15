@@ -3,7 +3,6 @@ package client
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -60,19 +59,14 @@ func BuildID(path string) string {
 }
 
 // stale reports whether the running afkd is idle and not the binary on disk.
-// A daemon that predates PingResult answers a bare string and is stale too.
 func stale(c *rpc.Client) bool {
 	bin, err := findDaemon()
 	if err != nil {
 		return false
 	}
-	var raw json.RawMessage
-	if c.Call(context.Background(), proto.MPing, nil, &raw) != nil {
-		return false
-	}
 	var res proto.PingResult
-	if json.Unmarshal(raw, &res) != nil {
-		return true
+	if c.Call(context.Background(), proto.MPing, nil, &res) != nil {
+		return false
 	}
 	return !res.Busy && res.Build != "" && res.Build != BuildID(bin)
 }

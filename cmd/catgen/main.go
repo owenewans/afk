@@ -1,6 +1,6 @@
 // catgen refreshes the embedded catalog snapshot from models.dev:
 //
-//	go run ./cmd/catgen
+//	go tool mage -d build catalog
 package main
 
 import (

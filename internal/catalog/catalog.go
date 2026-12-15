@@ -84,13 +84,10 @@ func EncodeSnapshot(w io.Writer, ps []Provider) error {
 	return zw.Close()
 }
 
-// Load builds the catalog from the snapshot and an optional user file
-// (a JSON array of Provider). User models replace snapshot models with the
-// same id; a user provider replaces nothing it does not name.
-func Load(userFile string) (*Catalog, error) { return LoadWith(userFile, "") }
-
-// LoadWith is Load with a refreshed-catalog cache file in between: the
-// order is embedded snapshot < cache < user file. A broken cache is ignored.
+// LoadWith builds the catalog from the embedded snapshot, an optional
+// refreshed cache and an optional user file (a JSON array of Provider), in
+// that order of precedence. User models replace models with the same id; a
+// user provider replaces nothing it does not name. A broken cache is ignored.
 func LoadWith(userFile, cacheFile string) (*Catalog, error) {
 	ps, err := Snapshot()
 	if err != nil {

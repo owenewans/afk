@@ -139,11 +139,7 @@ func expiring(c Credential) bool {
 // Resolve finds authentication for a provider: a stored credential first,
 // then the provider's environment variables. Expired OAuth tokens are
 // refreshed (under the file lock) when a refresher is registered.
-func (s *Store) Resolve(provider string, env []string) (llm.Auth, error) {
-	return s.ResolveCtx(context.Background(), provider, env)
-}
-
-func (s *Store) ResolveCtx(ctx context.Context, provider string, env []string) (llm.Auth, error) {
+func (s *Store) Resolve(ctx context.Context, provider string, env []string) (llm.Auth, error) {
 	if c, ok := s.Get(provider); ok {
 		switch c.Type {
 		case "api_key":

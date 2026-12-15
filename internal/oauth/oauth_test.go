@@ -207,7 +207,7 @@ func TestResolveRefreshesExpiredToken(t *testing.T) {
 	s := auth.NewStore(filepath.Join(t.TempDir(), "auth.json"))
 	s.Set("anthropic", auth.Credential{Type: "oauth", Access: "OLD", Refresh: "R1", Expires: time.Now().Add(-time.Minute)})
 	for i := 0; i < 2; i++ {
-		a, err := s.Resolve("anthropic", nil)
+		a, err := s.Resolve(context.Background(), "anthropic", nil)
 		if err != nil || a.Bearer != "NEW" {
 			t.Fatalf("resolve %d: %+v %v", i, a, err)
 		}

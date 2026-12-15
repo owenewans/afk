@@ -9,7 +9,7 @@
 requires go 1.27 or newer:
 
 ```sh
-go build -o bin/ ./cmd/afk ./cmd/afkd
+go tool mage -d build
 ```
 
 ## usage

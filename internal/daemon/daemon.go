@@ -103,7 +103,7 @@ func (d *Daemon) agentConfig(id string, m Meta) (agent.Config, error) {
 		Dir: d.Paths.Sessions(), Workdir: m.Workdir, Socket: d.Paths.Socket(),
 		Model: model, Thinking: llm.Level(m.Thinking), Drivers: d.Drivers,
 		Auth: func(ctx context.Context) (llm.Auth, error) {
-			a, err := d.Store.ResolveCtx(ctx, m.Provider, env)
+			a, err := d.Store.Resolve(ctx, m.Provider, env)
 			return a, err
 		},
 		Notes:    notes.Index(notes.Find(d.Paths.Home, m.Workdir)),

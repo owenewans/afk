@@ -57,7 +57,7 @@ func setup(t *testing.T) env {
 	userModels := filepath.Join(dir, "models.json")
 	os.WriteFile(userModels, []byte(`[{"id":"test","name":"Test","env":["TEST_KEY"],"models":[{"id":"m1","name":"M1","window":100000,
 		"endpoints":[{"api":"fake","base_url":"http://x"}],"rec":"fake"}]}]`), 0o600)
-	cat, err := catalog.Load(userModels)
+	cat, err := catalog.LoadWith(userModels, "")
 	if err != nil {
 		t.Fatal(err)
 	}

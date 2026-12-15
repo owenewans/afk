@@ -237,17 +237,3 @@ func keepRefresh(nc, old auth.Credential) auth.Credential {
 	}
 	return nc
 }
-
-func newJSONRequest(u, bearer string, body any) (*http.Request, error) {
-	b, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	req, err := http.NewRequest("POST", u, strings.NewReader(string(b)))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+bearer)
-	return req, nil
-}

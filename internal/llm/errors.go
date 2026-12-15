@@ -7,7 +7,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -57,17 +56,6 @@ func Retryable(err error) bool {
 	}
 	var ne net.Error
 	return errors.As(err, &ne) || errors.Is(err, io.ErrUnexpectedEOF)
-}
-
-var overflowRe = regexp.MustCompile(`(?i)(prompt is too long|exceeds the context window|maximum context length|context[_ ]length[_ ]exceeded|too many tokens|input is too long|request too large|reduce the length)`)
-
-// IsContextOverflow recognises "the conversation does not fit" across providers.
-func IsContextOverflow(err error) bool {
-	var pe *ProviderError
-	if errors.As(err, &pe) {
-		return (pe.Status == 400 || pe.Status == 413) && overflowRe.MatchString(pe.Body)
-	}
-	return err != nil && overflowRe.MatchString(err.Error())
 }
 
 // BackoffBase is the first retry delay; tests shorten it.

@@ -1,6 +1,5 @@
 ---
 use: writing, editing or auditing human-facing prose in Russian or English (posts, email, replies, PR comments, docs), or fixing generic AI writing
-license: MIT, see humanizer-license
 ---
 
 # Humanizer
@@ -52,4 +51,4 @@ Return the requested prose only, unless the user asks for an audit, alternatives
 
 > “With a warm cache, our 10,000-row test file imported in 3 seconds, down from 8.”
 
-Editorial patterns adapted from [blader/humanizer](https://github.com/blader/humanizer) and Wikipedia’s [Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing). See `humanizer-license` for the upstream MIT notice.
+Editorial patterns adapted from [blader/humanizer](https://github.com/blader/humanizer) and Wikipedia’s [Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing).
