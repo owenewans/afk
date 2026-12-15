@@ -50,5 +50,3 @@ Return the requested prose only, unless the user asks for an audit, alternatives
 > “It’s not just faster; it’s a whole new experience. On our 10,000-row test file with a warm cache, the import went from 8 seconds to 3.”
 
 > “With a warm cache, our 10,000-row test file imported in 3 seconds, down from 8.”
-
-Editorial patterns adapted from [blader/humanizer](https://github.com/blader/humanizer) and Wikipedia’s [Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing). The upstream MIT notice is in afk's `asset/humanizer-license`.
