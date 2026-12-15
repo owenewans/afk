@@ -51,6 +51,7 @@ type Daemon struct {
 	Cat     *catalog.Catalog
 	Store   *auth.Store
 	Drivers map[string]llm.Driver
+	Build   string // identifies the afkd binary, see client.BuildID
 
 	mu    sync.Mutex
 	live  map[string]*live
@@ -293,7 +294,13 @@ func (d *Daemon) Handle(p *rpc.Peer, method string, raw json.RawMessage) (any, e
 
 	switch method {
 	case proto.MPing:
-		return "pong", nil
+		busy := false
+		d.mu.Lock()
+		for _, l := range d.live {
+			busy = busy || l.s.Running()
+		}
+		d.mu.Unlock()
+		return proto.PingResult{Build: d.Build, Busy: busy}, nil
 
 	case proto.MConfig:
 		return d.Cfg, nil

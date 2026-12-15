@@ -49,6 +49,13 @@ type SessionInfo struct {
 	Meter    agent.Meter `json:"meter"`
 }
 
+// PingResult tells a client which build is serving and whether any session
+// is running, so an outdated idle daemon can be replaced.
+type PingResult struct {
+	Build string `json:"build"`
+	Busy  bool   `json:"busy"`
+}
+
 type NewParams struct {
 	Workdir  string `json:"workdir,omitempty"`
 	Provider string `json:"provider,omitempty"`

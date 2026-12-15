@@ -108,7 +108,7 @@ func waitFor(t *testing.T, c *rpc.Client, what string, ok func(rpc.Msg) bool) {
 
 func TestSessionLifecycleOverTheSocket(t *testing.T) {
 	e := setup(t)
-	if call[string](t, e.client, proto.MPing, nil) != "pong" {
+	if call[proto.PingResult](t, e.client, proto.MPing, nil).Busy {
 		t.Fatal("ping")
 	}
 

@@ -13,6 +13,7 @@ import (
 
 	"github.com/owenewans/afk/internal/auth"
 	"github.com/owenewans/afk/internal/catalog"
+	"github.com/owenewans/afk/internal/client"
 	"github.com/owenewans/afk/internal/config"
 	"github.com/owenewans/afk/internal/daemon"
 	"github.com/owenewans/afk/internal/llm"
@@ -40,6 +41,9 @@ func run() error {
 		return err
 	}
 	d := daemon.New(paths, cfg, cat, auth.NewStore(paths.Auth()), llm.Drivers(nil))
+	if exe, err := os.Executable(); err == nil {
+		d.Build = client.BuildID(exe)
+	}
 
 	// a stale socket from a crash is removed; a live one means we are a duplicate
 	if c, err := rpc.Dial(paths.Socket()); err == nil {
