@@ -3,7 +3,6 @@ package tui
 import (
 	"fmt"
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -233,11 +232,11 @@ func (m Model) chatLines() []string {
 
 		case kAssistant:
 			lines = append(lines, "")
-			w := m.wrap(it.text, 0)
+			md := m.markdown(it.text, m.w-2)
 			if m.running && i == len(m.items)-1 {
-				lines = append(lines, m.fadeTail(w, 12)...)
+				lines = append(lines, m.renderMD(md, 12)...)
 			} else {
-				lines = append(lines, styleAll(w, st.fg)...)
+				lines = append(lines, m.renderMD(md, 0)...)
 			}
 
 		case kNotice:
@@ -282,36 +281,6 @@ func (m Model) kidLines(k item) []string {
 		return out
 	}
 	return nil
-}
-
-// fadeTail colours the newest n characters of a streaming answer so they
-// fade in from dim to full brightness.
-func (m Model) fadeTail(lines []string, n int) []string {
-	out := slices.Clone(lines)
-	seen := 0
-	for i := len(out) - 1; i >= 0 && seen < n; i-- {
-		r := []rune(out[i])
-		indent := 0
-		for indent < len(r) && r[indent] == ' ' {
-			indent++
-		}
-		k := min(len(r)-indent, n-seen)
-		cut := len(r) - k
-		var tail []string
-		for j := len(r) - 1; j >= cut; j-- {
-			t := float64(seen) / float64(n)
-			tail = append(tail, fgc(mix(m.th.Dim, m.th.Fg, t)).Render(string(r[j])))
-			seen++
-		}
-		slices.Reverse(tail)
-		out[i] = m.st.fg.Render(string(r[:cut])) + strings.Join(tail, "")
-	}
-	for i := range out {
-		if !strings.Contains(out[i], "\x1b") {
-			out[i] = m.st.fg.Render(out[i])
-		}
-	}
-	return out
 }
 
 // ---- palette and menus -----------------------------------------------------
