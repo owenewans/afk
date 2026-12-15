@@ -36,7 +36,8 @@ func (m Model) View() tea.View {
 		}
 		rows = strings.Split(lipgloss.Place(m.w, area, lipgloss.Center, lipgloss.Center, strings.Join(lines, "\n")), "\n")
 	} else {
-		rows = viewWindow(m.chatLines(), area, m.off)
+		head := m.header() // pinned: the logo stays on top however far you scroll
+		rows = append(head, viewWindow(m.chatLines(), max(1, area-len(head)), m.off)...)
 	}
 	rows = append(rows, pal...)
 	rows = append(rows, m.meterLine(), rule, input, rule, m.footerLine())
@@ -205,7 +206,7 @@ func (m Model) header() []string {
 
 func (m Model) chatLines() []string {
 	st := m.st
-	lines := m.header()
+	var lines []string
 	for i, it := range m.items {
 		switch it.kind {
 		case kUser:
