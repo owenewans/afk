@@ -51,4 +51,4 @@ Return the requested prose only, unless the user asks for an audit, alternatives
 
 > “With a warm cache, our 10,000-row test file imported in 3 seconds, down from 8.”
 
-Editorial patterns adapted from [blader/humanizer](https://github.com/blader/humanizer) and Wikipedia’s [Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing).
+Editorial patterns adapted from [blader/humanizer](https://github.com/blader/humanizer) and Wikipedia’s [Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing). The upstream MIT notice is in afk's `asset/humanizer-license`.
