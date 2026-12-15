@@ -1,0 +1,251 @@
+package daemon
+
+import (
+	"context"
+	"encoding/json"
+	"iter"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/owenewans/afk/internal/agent"
+	"github.com/owenewans/afk/internal/auth"
+	"github.com/owenewans/afk/internal/catalog"
+	"github.com/owenewans/afk/internal/config"
+	"github.com/owenewans/afk/internal/llm"
+	"github.com/owenewans/afk/internal/proto"
+	"github.com/owenewans/afk/internal/rpc"
+)
+
+// fakeModel answers the namer with JSON and everything else with a bash call
+// followed by a final answer.
+type fakeModel struct{}
+
+func (fakeModel) Stream(ctx context.Context, m llm.Model, a llm.Auth, r llm.Request) iter.Seq[llm.Event] {
+	return func(yield func(llm.Event) bool) {
+		msg := llm.Message{Role: llm.Assistant, Origin: m.Origin(), Stop: llm.StopEnd, Usage: llm.Usage{Input: 100, Output: 5}}
+		switch {
+		case strings.HasPrefix(r.System, "You name coding-agent sessions"):
+			msg.Parts = []llm.Part{{Kind: llm.Text, Text: `sure: {"name": "Fix The Parser", "icon": "bug"}`}}
+		case len(r.Messages) == 1:
+			msg.Stop = llm.StopTool
+			msg.Parts = []llm.Part{{Kind: llm.ToolCall, ID: "c1", Name: "bash", Args: json.RawMessage(`{"command":"echo from-bash"}`)}}
+		default:
+			msg.Parts = []llm.Part{{Kind: llm.Text, Text: "all done"}}
+		}
+		yield(llm.Event{Type: llm.EvDone, Message: &msg})
+	}
+}
+
+type env struct {
+	d      *Daemon
+	client *rpc.Client
+}
+
+func setup(t *testing.T) env {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "afkt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	paths := config.Paths{Home: dir}
+
+	userModels := filepath.Join(dir, "models.json")
+	os.WriteFile(userModels, []byte(`[{"id":"test","name":"Test","env":["TEST_KEY"],"models":[{"id":"m1","name":"M1","window":100000,
+		"endpoints":[{"api":"fake","base_url":"http://x"}],"rec":"fake"}]}]`), 0o600)
+	cat, err := catalog.Load(userModels)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := auth.NewStore(paths.Auth())
+	store.Set("test", auth.Credential{Type: "api_key", Key: "k"})
+
+	cfg := config.Default()
+	cfg.Model = "test/m1"
+	d := New(paths, cfg, cat, store, map[string]llm.Driver{"fake": fakeModel{}, "anthropic-messages": fakeModel{}})
+
+	l, err := net.Listen("unix", paths.Socket())
+	if err != nil {
+		t.Fatal(err)
+	}
+	go rpc.Serve(l, d.Handle, d.OnClose)
+	t.Cleanup(func() { l.Close() })
+	cl, err := rpc.Dial(paths.Socket())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cl.Close() })
+	return env{d, cl}
+}
+
+func call[T any](t *testing.T, c *rpc.Client, method string, params any) T {
+	t.Helper()
+	var out T
+	if err := c.Call(context.Background(), method, params, &out); err != nil {
+		t.Fatalf("%s: %v", method, err)
+	}
+	return out
+}
+
+func waitFor(t *testing.T, c *rpc.Client, what string, ok func(rpc.Msg) bool) {
+	t.Helper()
+	timeout := time.After(15 * time.Second)
+	for {
+		select {
+		case m := <-c.Notifications():
+			if ok(m) {
+				return
+			}
+		case <-timeout:
+			t.Fatalf("timed out waiting for %s", what)
+		}
+	}
+}
+
+func TestSessionLifecycleOverTheSocket(t *testing.T) {
+	e := setup(t)
+	if call[string](t, e.client, proto.MPing, nil) != "pong" {
+		t.Fatal("ping")
+	}
+
+	info := call[proto.SessionInfo](t, e.client, proto.MSessionNew, proto.NewParams{Workdir: t.TempDir()})
+	if info.Provider != "test" || info.Model != "m1" || info.Name != "" {
+		t.Fatalf("new session = %+v", info)
+	}
+
+	call[proto.AttachResult](t, e.client, proto.MSessionAttach, proto.IDParams{ID: info.ID})
+	call[any](t, e.client, proto.MSend, proto.SendParams{ID: info.ID, Text: "please fix the parser"})
+
+	var sawTool bool
+	waitFor(t, e.client, "idle", func(m rpc.Msg) bool {
+		if m.Method != proto.NEvent {
+			return false
+		}
+		var n proto.EventNote
+		json.Unmarshal(m.Params, &n)
+		if n.Event.Type == "tool_result" && strings.Contains(n.Event.Text, "from-bash") {
+			sawTool = true
+		}
+		return n.Event.Type == "idle"
+	})
+	if !sawTool {
+		t.Fatal("the bash result must stream to the attached client")
+	}
+
+	// the session names itself and every client hears about it
+	var named proto.SessionInfo
+	waitFor(t, e.client, "a name", func(m rpc.Msg) bool {
+		if m.Method != proto.NChanged {
+			return false
+		}
+		json.Unmarshal(m.Params, &named)
+		return named.Name != ""
+	})
+	if named.Name != "fix the parser" || named.Icon != "bug" {
+		t.Fatalf("named = %+v", named)
+	}
+
+	list := call[[]proto.SessionInfo](t, e.client, proto.MSessionList, nil)
+	if len(list) != 1 || list[0].Name != "fix the parser" || list[0].Meter.Turn != 2 {
+		t.Fatalf("list = %+v", list)
+	}
+
+	// detach, come back: the whole conversation is there
+	call[any](t, e.client, proto.MSessionDetach, nil)
+	res := call[proto.AttachResult](t, e.client, proto.MSessionAttach, proto.IDParams{ID: info.ID})
+	if len(res.Messages) != 4 || res.Messages[3].Text() != "all done" {
+		t.Fatalf("messages = %d", len(res.Messages))
+	}
+
+	// compaction from the CLI side of things
+	if err := e.client.Call(context.Background(), proto.MCompact, proto.CompactParams{ID: info.ID, Summary: "fixed it", Keep: 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	res = call[proto.AttachResult](t, e.client, proto.MSessionAttach, proto.IDParams{ID: info.ID})
+	if len(res.Messages) != 2 || !strings.Contains(res.Messages[0].Text(), "fixed it") {
+		t.Fatalf("after compact: %d messages", len(res.Messages))
+	}
+}
+
+func TestSecondClientSeesSessionsAndSurvivesDisconnects(t *testing.T) {
+	e := setup(t)
+	info := call[proto.SessionInfo](t, e.client, proto.MSessionNew, proto.NewParams{Workdir: t.TempDir()})
+	e.client.Close()
+
+	c2, err := rpc.Dial(e.d.Paths.Socket())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c2.Close()
+	list := call[[]proto.SessionInfo](t, c2, proto.MSessionList, nil)
+	if len(list) != 1 || list[0].ID != info.ID {
+		t.Fatalf("list = %+v", list)
+	}
+}
+
+func TestErrorsAreReported(t *testing.T) {
+	e := setup(t)
+	for _, tc := range []struct {
+		method string
+		params any
+	}{
+		{proto.MSend, proto.SendParams{ID: "nope", Text: "x"}},
+		{proto.MSessionNew, proto.NewParams{Provider: "test", Model: "missing"}},
+		{"bogus", nil},
+		{proto.MAuthSet, proto.AuthSetParams{Provider: "nope", Key: "k"}},
+	} {
+		if err := e.client.Call(context.Background(), tc.method, tc.params, nil); err == nil {
+			t.Errorf("%s should fail", tc.method)
+		}
+	}
+}
+
+func TestAuthAndModelListing(t *testing.T) {
+	e := setup(t)
+	ms := call[[]proto.ProviderModels](t, e.client, proto.MModels, nil)
+	found := false
+	for _, p := range ms {
+		if p.ID == "test" && len(p.Models) == 1 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("models = %+v", ms)
+	}
+	if err := e.client.Call(context.Background(), proto.MAuthSet, proto.AuthSetParams{Provider: "anthropic", Key: "sk-x"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	ap := call[[]proto.AuthProvider](t, e.client, proto.MAuthList, nil)
+	var got proto.AuthProvider
+	for _, p := range ap {
+		if p.ID == "anthropic" {
+			got = p
+		}
+	}
+	if !got.Has || !got.Stored {
+		t.Fatalf("anthropic = %+v", got)
+	}
+	st, _ := os.Stat(e.d.Paths.Auth())
+	if st.Mode().Perm() != 0o600 {
+		t.Fatalf("auth.json mode = %v", st.Mode().Perm())
+	}
+}
+
+func TestParseName(t *testing.T) {
+	n, i, ok := ParseName("Here you go:\n```json\n{\"name\":\"  Catalog Sync \",\"icon\":\"DB\"}\n```")
+	if !ok || n != "catalog sync" || i != "db" {
+		t.Fatalf("%q %q %v", n, i, ok)
+	}
+	if _, i, _ := ParseName(`{"name":"x","icon":"unicorn"}`); i != "cog" {
+		t.Fatalf("unknown icons fall back to cog, got %q", i)
+	}
+	if _, _, ok := ParseName("no json"); ok {
+		t.Fatal("garbage must not parse")
+	}
+}
+
+var _ = agent.Event{}

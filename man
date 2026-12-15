@@ -1,0 +1,97 @@
+afk(1)                      general commands manual                      afk(1)
+
+name
+       afk - minimal ai agent harness
+
+synopsis
+       afk
+       afk -p <prompt> [--model <provider/model>] [--session <id>]
+       afk compact --summary <file|-> [--keep <n>]
+       afkd
+
+description
+       afk gives a model one tool, bash, and a short prompt. history is
+       append-only so the prompt cache survives. the model compacts its own
+       context. the terminal ui is a client of afkd, a daemon on a unix
+       socket; one afkd runs per machine, in the home directory.
+
+       the daemon has no protection and every folder is trusted. the socket
+       is mode 0600.
+
+commands
+       afk    tui. starts afkd when auto_attach is on and it is not running.
+              first run: /login, /model, then type.
+
+       -p     headless. tool commands go to stderr, the final answer to
+              stdout. creates a session, or resumes --session.
+
+       compact
+              replaces everything before the last n turns (default 4) with
+              the summary. run by the model from bash; uses AFK_SOCK and
+              AFK_SESSION. the full history stays in journal.jsonl.
+
+keys
+       enter           send
+       ctrl+enter      newline (also alt+enter, shift+enter, ctrl+j)
+       esc             interrupt
+       ctrl+o          show or hide what the agent did
+       ctrl+c          clear input, then quit
+       pgup pgdn       scroll
+       /               commands: sessions, model, thinking, theme, login
+
+       pickers: arrows move, enter chooses, esc closes. in sessions, r
+       renames a session with the model.
+
+files
+       ~/.afk (or $AFK_HOME)
+              config.toml     settings
+              auth.json       keys and tokens, mode 0600
+              models.json     your own providers and models
+              afkd.sock       daemon socket
+              afkd.log
+              cache/          catalog cache
+              sessions/<id>/  journal.jsonl, meta.json, out/
+
+       notes: ~/.afk/**.md and the nearest .afk/**.md above the working
+       directory. the project overrides the global note with the same path.
+       an optional use: line in the frontmatter says when to read it. only
+       a short index (path and condition) is put in the prompt; the model
+       reads a note with cat.
+
+config (config.toml)
+       theme          dark, gray, light or mono
+       auto_attach    client starts afkd (default true)
+       icons          nerd font glyphs for sessions (default true)
+       model          provider/model
+       thinking       thinking effort
+       [context]
+         nudge_pct    meter tells the model to compact (default 80)
+         stop_pct     the loop stops (default 95)
+         max_tokens   absolute cap, 0 is off
+       [catalog]
+         refresh      daily models.dev refresh (default true)
+
+context
+       the meter is appended to the end of every tool result, so the user
+       and the model both see it. at nudge_pct it tells the model to
+       compact; at stop_pct or max_tokens the loop stops. compaction cuts
+       only at assistant turn boundaries.
+
+providers
+       models come from models.dev, embedded and refreshed daily, with
+       models.json overrides. api keys come from /login or the environment.
+
+       anthropic-messages         anthropic
+       openai-completions         openai compatible
+       openai-responses           openai
+       google-generate-content    gemini
+       openai-codex               chatgpt plus or pro (account)
+       google-antigravity         antigravity (account)
+       github-copilot             copilot (account)
+       claude subscription        anthropic-messages with oauth (account)
+
+       accounts sign in through /login and three confirmations (yes, sure,
+       100%). this may break the terms of the provider.
+
+license
+       the unlicense

@@ -1,0 +1,143 @@
+// Package proto holds the types the client and afkd exchange.
+package proto
+
+import (
+	"github.com/owenewans/afk/internal/agent"
+	"github.com/owenewans/afk/internal/llm"
+)
+
+// Methods
+const (
+	MPing          = "ping"
+	MSessionList   = "session.list"
+	MSessionNew    = "session.new"
+	MSessionAttach = "session.attach"
+	MSessionDetach = "session.detach"
+	MSend          = "session.send"
+	MInterrupt     = "session.interrupt"
+	MCompact       = "session.compact"
+	MRename        = "session.rename"
+	MRegen         = "session.regen"
+	MSetModel      = "session.model"
+	MSetThinking   = "session.thinking"
+	MModels        = "catalog.models"
+	MAuthList      = "auth.list"
+	MAuthSet       = "auth.set"
+	MAuthDelete    = "auth.delete"
+	MConfig        = "config.get"
+	MOAuthStart    = "auth.oauth.start"  // begin a subscription sign-in
+	MOAuthCancel   = "auth.oauth.cancel" // abandon it
+)
+
+// Notifications from the daemon
+const (
+	NEvent   = "event"           // EventNote
+	NChanged = "session.changed" // SessionInfo
+	NOAuth   = "auth.oauth.done" // OAuthDone: a sign-in finished or failed
+)
+
+type SessionInfo struct {
+	ID       string      `json:"id"`
+	Name     string      `json:"name"`
+	Icon     string      `json:"icon"` // an icon key, see the client
+	Running  bool        `json:"running"`
+	Naming   bool        `json:"naming"`  // a name is being generated
+	Updated  int64       `json:"updated"` // unix seconds
+	Provider string      `json:"provider"`
+	Model    string      `json:"model"`
+	Thinking string      `json:"thinking"`
+	Meter    agent.Meter `json:"meter"`
+}
+
+type NewParams struct {
+	Workdir  string `json:"workdir,omitempty"`
+	Provider string `json:"provider,omitempty"`
+	Model    string `json:"model,omitempty"`
+}
+
+type IDParams struct {
+	ID string `json:"id"`
+}
+
+type SendParams struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
+}
+
+type CompactParams struct {
+	ID      string `json:"id"`
+	Summary string `json:"summary"`
+	Keep    int    `json:"keep"`
+}
+
+type RenameParams struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Icon string `json:"icon"`
+}
+
+type ModelParams struct {
+	ID       string `json:"id"`
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+}
+
+type ThinkingParams struct {
+	ID    string `json:"id"`
+	Level string `json:"level"`
+}
+
+type AttachResult struct {
+	Info     SessionInfo   `json:"info"`
+	Messages []llm.Message `json:"messages"`
+}
+
+type EventNote struct {
+	Session string      `json:"session"`
+	Event   agent.Event `json:"event"`
+}
+
+type ModelInfo struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	Window    int       `json:"window"`
+	Reasoning bool      `json:"reasoning"`
+	Efforts   []string  `json:"efforts,omitempty"`
+	Price     llm.Price `json:"price"`
+}
+
+type ProviderModels struct {
+	ID     string      `json:"id"`
+	Name   string      `json:"name"`
+	Models []ModelInfo `json:"models"`
+}
+
+type AuthProvider struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	Env     []string `json:"env"`
+	Has     bool     `json:"has"`    // a usable credential exists
+	Stored  bool     `json:"stored"` // ...saved by afk (not just an env var)
+	Popular bool     `json:"popular"`
+}
+
+type AuthSetParams struct {
+	Provider string `json:"provider"`
+	Key      string `json:"key"`
+}
+
+type ProviderParams struct {
+	Provider string `json:"provider"`
+}
+
+// OAuthStartResult tells the client what to show: open URL (and enter Code
+// for device flows). The daemon finishes the login by itself and sends NOAuth.
+type OAuthStartResult struct {
+	URL  string `json:"url"`
+	Code string `json:"code,omitempty"`
+}
+
+type OAuthDone struct {
+	Provider string `json:"provider"` // login id
+	Error    string `json:"error,omitempty"`
+}

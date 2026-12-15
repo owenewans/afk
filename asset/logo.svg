@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-labelledby="title">
+  <title id="title">afk</title>
+  <g fill="none" stroke="#a78bfa" stroke-width="22" stroke-linecap="square" stroke-linejoin="miter">
+    <path d="M50 52l62 48-62 48"/>
+    <path d="M110 160h50"/>
+  </g>
+</svg>
