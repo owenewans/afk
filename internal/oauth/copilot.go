@@ -22,7 +22,7 @@ const copilotClientID = "Iv1.b507a08c87ecfe98"
 var pollMin = time.Second
 
 func init() {
-	register(&Provider{ID: "copilot", Key: "github-copilot", Name: "GitHub Copilot", Start: copilotStart, Refresh: copilotRefresh})
+	register(&Provider{ID: "copilot", Key: "github-copilot", Name: "Copilot", Start: copilotStart, Refresh: copilotRefresh})
 }
 
 type deviceCode struct {

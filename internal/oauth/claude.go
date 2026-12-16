@@ -39,7 +39,7 @@ type claudeRefreshBody struct {
 }
 
 func init() {
-	register(&Provider{ID: "anthropic", Key: "anthropic", Name: "Claude Pro/Max", Start: claudeStart, Refresh: claudeRefresh})
+	register(&Provider{ID: "anthropic", Key: "anthropic", Name: "Claude", Start: claudeStart, Refresh: claudeRefresh})
 }
 
 func claudeStart(ctx context.Context) (*Flow, error) {

@@ -34,7 +34,7 @@ var agScopes = []string{
 }
 
 func init() {
-	register(&Provider{ID: "antigravity", Key: "antigravity", Name: "Google Antigravity", Start: agStart, Refresh: agRefresh})
+	register(&Provider{ID: "antigravity", Key: "antigravity", Name: "Antigravity", Start: agStart, Refresh: agRefresh})
 }
 
 func agStart(ctx context.Context) (*Flow, error) {

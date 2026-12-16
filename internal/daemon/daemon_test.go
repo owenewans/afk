@@ -220,14 +220,20 @@ func TestAuthAndModelListing(t *testing.T) {
 		t.Fatal(err)
 	}
 	ap := call[[]proto.AuthProvider](t, e.client, proto.MAuthList, nil)
-	var got proto.AuthProvider
+	var got, acc proto.AuthProvider
 	for _, p := range ap {
-		if p.ID == "anthropic" {
+		if p.ID == "anthropic" && !p.Account {
 			got = p
+		}
+		if p.ID == "anthropic" && p.Account {
+			acc = p
 		}
 	}
 	if !got.Has || !got.Stored {
 		t.Fatalf("anthropic = %+v", got)
+	}
+	if acc.Name != "Claude" || acc.Has { // an API key is not a Claude sign-in
+		t.Fatalf("claude account = %+v", acc)
 	}
 	st, _ := os.Stat(e.d.Paths.Auth())
 	if st.Mode().Perm() != 0o600 {

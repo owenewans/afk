@@ -15,7 +15,7 @@ const codexClientID = "app_EMoamEEZ73f0CkXaXp7hrann"
 
 func init() {
 	// Stored as "openai-codex" so it never shadows a plain OpenAI API key.
-	register(&Provider{ID: "openai", Key: "openai-codex", Name: "ChatGPT Plus/Pro", Start: codexStart, Refresh: codexRefresh})
+	register(&Provider{ID: "openai", Key: "openai-codex", Name: "ChatGPT", Start: codexStart, Refresh: codexRefresh})
 }
 
 func codexStart(ctx context.Context) (*Flow, error) {

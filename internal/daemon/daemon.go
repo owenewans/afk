@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/owenewans/afk/internal/notes"
 	"os"
 	"path/filepath"
 	"sort"
@@ -22,8 +21,11 @@ import (
 	"github.com/owenewans/afk/internal/catalog"
 	"github.com/owenewans/afk/internal/config"
 	"github.com/owenewans/afk/internal/llm"
+	"github.com/owenewans/afk/internal/notes"
+	"github.com/owenewans/afk/internal/oauth"
 	"github.com/owenewans/afk/internal/proto"
 	"github.com/owenewans/afk/internal/rpc"
+	"github.com/owenewans/afk/internal/usage"
 )
 
 type Meta struct {
@@ -443,6 +445,11 @@ func (d *Daemon) Handle(p *rpc.Peer, method string, raw json.RawMessage) (any, e
 	case proto.MAuthList:
 		return d.authProviders(), nil
 
+	case proto.MUsage:
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		return usage.Fetch(ctx, d.Store, d.Cat), nil
+
 	case proto.MAuthSet:
 		a, err := decode[proto.AuthSetParams](raw)
 		if err != nil {
@@ -484,6 +491,11 @@ func (d *Daemon) authProviders() []proto.AuthProvider {
 			continue // the long tail appears once a key exists
 		}
 		out = append(out, proto.AuthProvider{ID: p.ID, Name: p.Name, Env: p.Env, Has: has, Stored: st, Popular: isPop[p.ID]})
+	}
+	for _, a := range oauth.All() {
+		c, ok := stored[a.Key]
+		signed := ok && c.Type == "oauth"
+		out = append(out, proto.AuthProvider{ID: a.ID, Name: a.Name, Has: signed, Stored: signed, Account: true})
 	}
 	return out
 }

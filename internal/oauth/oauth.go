@@ -57,6 +57,17 @@ func register(p *Provider) {
 // "antigravity", "copilot").
 func Get(id string) (*Provider, bool) { p, ok := providers[id]; return p, ok }
 
+// All returns the account sign-ins in the order the login menu shows them.
+func All() []*Provider {
+	var out []*Provider
+	for _, id := range []string{"anthropic", "openai", "antigravity", "copilot"} {
+		if p, ok := providers[id]; ok {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // HTTP is the client used for every request (tests may replace it).
 var HTTP = &http.Client{Timeout: 30 * time.Second}
 

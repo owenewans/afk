@@ -22,6 +22,7 @@ const (
 	MSetThinking   = "session.thinking"
 	MModels        = "catalog.models"
 	MAuthList      = "auth.list"
+	MUsage         = "usage" // []UsageInfo: limits of every signed-in provider that reports them
 	MAuthSet       = "auth.set"
 	MAuthDelete    = "auth.delete"
 	MConfig        = "config.get"
@@ -126,6 +127,26 @@ type AuthProvider struct {
 	Has     bool     `json:"has"`    // a usable credential exists
 	Stored  bool     `json:"stored"` // ...saved by afk (not just an env var)
 	Popular bool     `json:"popular"`
+	Account bool     `json:"account"` // a subscription sign-in (ID is the login id)
+}
+
+// UsageWindow is one limit of a provider: how much of it is used and when it
+// resets. UsedPct is -1 when only absolute numbers are known.
+type UsageWindow struct {
+	Label   string  `json:"label"` // "5h", "week", "month", "credits", a model...
+	UsedPct float64 `json:"used_pct"`
+	Used    float64 `json:"used,omitempty"`
+	Limit   float64 `json:"limit,omitempty"`
+	Unit    string  `json:"unit,omitempty"`   // "$", "requests", ...
+	Resets  int64   `json:"resets,omitempty"` // unix seconds, 0 = unknown
+}
+
+type UsageInfo struct {
+	Provider string        `json:"provider"` // credential id in auth.json
+	Name     string        `json:"name"`
+	Plan     string        `json:"plan,omitempty"`
+	Windows  []UsageWindow `json:"windows,omitempty"`
+	Error    string        `json:"error,omitempty"`
 }
 
 type AuthSetParams struct {
