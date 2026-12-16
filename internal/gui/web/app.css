@@ -878,7 +878,7 @@
 html, body, #root { height: 100%; }
 body { margin: 0; overflow: hidden; }
 [hidden] { display: none !important; }
-:root { --afk-warn: #fcd34d; --afk-danger: #f87171; }
+:root { --afk-warn: #fcd34d; --afk-danger: #f87171; --afk-top: env(safe-area-inset-top); --afk-bottom: env(safe-area-inset-bottom); }
 
 .icon { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; }
 .icon svg { width: 100%; height: 100%; }
@@ -902,7 +902,7 @@ body { margin: 0; overflow: hidden; }
 #main.home header { border-color: transparent; background: transparent; }
 #main.home #scroll { display: none; }
 #main.home #dock { background: transparent; padding-top: 8px; }
-#main.home #panel { bottom: auto; top: calc(100% + 28px); }
+#main.home #panel { bottom: auto; top: calc(100% + 8px); }
 
 #input { min-height: 40px; max-height: 40dvh; line-height: 1.7; box-sizing: border-box; border: 0; }
 #input::placeholder { color: var(--subtle-foreground); font-weight: 300; opacity: .7; }
@@ -954,12 +954,25 @@ button:hover > .chev, button:focus-visible > .chev { opacity: 1; }
 .toast.gone { opacity: 0; }
 
 @media (max-width: 767px) {
-  [data-sidebar="panel"] { width: var(--sidebar-width-mobile) !important; visibility: hidden; transition: none; }
+  [data-sidebar="panel"] { width: var(--sidebar-width-mobile) !important; visibility: hidden; transition: visibility 0s linear .22s; }
   #show { display: flex; }
-  #shell.drawer [data-sidebar="panel"] { visibility: visible; }
+  #shell.drawer [data-sidebar="panel"] { visibility: visible; transition: none; }
+  [data-sidebar="panel"] > div { padding-top: var(--afk-top); padding-bottom: var(--afk-bottom); }
+  #main header { height: calc(var(--bb-app-chrome-row-height) + var(--afk-top)); padding-top: var(--afk-top); }
+  #show, #actions, #toggle, #settings, #usage, #phone { width: 40px; height: 40px; }
+  #new { height: 40px; }
+  #dock > div { padding: 0 10px calc(10px + var(--afk-bottom)); }
+  #composer { border-radius: 22px; }
+  #send, #ring { height: 36px; min-width: 36px; }
+  #send { border-radius: 18px; }
+  #sendbox { border-radius: 18px; }
+  #pop .py-\[0\.3125rem\] { padding-top: .625rem; padding-bottom: .625rem; }
+  #main.home #scroll { display: block; }
+  #main.home #panel { top: auto; bottom: 100%; }
+  #offline button { height: 44px; padding: 0 18px; font-size: 14px; border-radius: 14px; }
   #side { --sidebar-width: var(--sidebar-width-mobile); }
   #main[data-sidebar-shelf="open"] { translate: var(--sidebar-width-mobile) 0; }
   #main.home #dock { padding-top: 0; }
   #input { font-size: 16px; }
-  #toasts { bottom: auto; top: calc(56px + env(safe-area-inset-top)); }
+  #toasts { bottom: auto; top: calc(56px + var(--afk-top)); }
 }

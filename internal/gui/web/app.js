@@ -507,8 +507,8 @@ function actions(it, user) {
 
 function buildItem(it) {
   if (it.kind === "user") {
-    const e = el("div", "user group/message ml-auto flex w-fit max-w-[70%] flex-col items-end");
-    e.append(el("div", "max-w-full rounded-xl border border-border-seam bg-surface-recessed px-4 py-2.5 text-sm leading-relaxed text-foreground break-words whitespace-pre-wrap [overflow-wrap:anywhere]", it.text), actions(it, true));
+    const e = el("div", "user group/message flex w-full flex-col items-end");
+    e.append(el("div", "max-w-[70%] rounded-xl border border-border-seam bg-surface-recessed px-4 py-2.5 text-sm leading-relaxed text-foreground break-words whitespace-pre-wrap [overflow-wrap:anywhere]", it.text), actions(it, true));
     return e;
   }
   if (it.kind === "assistant") {
@@ -709,7 +709,7 @@ const pop = {
     else if (this.place === "middle") { x = (innerWidth - b.offsetWidth) / 2; y = (innerHeight - b.offsetHeight) / 2; }
     else y = r.bottom + 4;
     b.style.left = Math.max(4, Math.min(x, innerWidth - b.offsetWidth - 4)) + "px";
-    b.style.top = Math.max(4, y) + "px";
+    b.style.top = Math.max(4 + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--afk-top")) || 0), y) + "px";
   },
   close() {
     if (!this.kind) return;
@@ -838,11 +838,11 @@ async function openPicker() {
       pop.close();
     }
   };
-  pop.leave = () => input.focus();
+  pop.leave = () => { if (!mobile.matches) input.focus(); };
   fillTabs();
   renderThink();
   fillList();
-  if (!matchMedia("(pointer: coarse)").matches) q.focus();
+  if (!mobile.matches && !matchMedia("(pointer: coarse)").matches) q.focus();
 }
 
 // ---- themes -----------------------------------------------------------------
@@ -1027,6 +1027,13 @@ function applyTheme(name) {
   root.style.setProperty("--afk-danger", t.danger);
   const bg = getComputedStyle(document.body).backgroundColor;
   document.querySelector('meta[name="theme-color"]').content = bg;
+  if (window.afkAndroid) {
+    // the computed colour can be oklch; a canvas turns it into the rgb android wants
+    const c = el("canvas").getContext("2d", { willReadFrequently: true });
+    c.fillStyle = bg;
+    c.fillRect(0, 0, 1, 1);
+    window.afkAndroid.theme(t.dark, ...c.getImageData(0, 0, 1, 1).data.slice(0, 3));
+  }
 }
 
 const input = $("input"), secret = $("secret"), panel = $("panel"), list = $("list");
@@ -1628,11 +1635,70 @@ function collapse(on) {
 $("toggle").onclick = () => (mobile.matches ? drawer(false) : collapse(true));
 $("show").onclick = () => (mobile.matches ? drawer(true) : collapse(false));
 $("main").addEventListener("pointerdown", (ev) => {
-  if (!$("main").dataset.sidebarShelf) return;
+  if (!$("main").dataset.sidebarShelf || ev.pointerType === "touch") return;
   ev.preventDefault();
   ev.stopPropagation();
   drawer(false);
 }, true);
+// the drawer follows the finger: right to open, left (or a tap beside it) to close
+let swipe = null;
+$("shell").addEventListener("touchstart", (ev) => {
+  swipe = null;
+  if (!mobile.matches || ev.touches.length !== 1 || pop.kind) return;
+  const open = !!$("main").dataset.sidebarShelf, t = ev.touches[0];
+  if (!open) {
+    if (ev.target === document.activeElement) return;
+    for (let e = ev.target; e && e !== $("shell"); e = e.parentElement) {
+      if (e.scrollWidth > e.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(e).overflowX)) return;
+    }
+  }
+  swipe = { open, x: t.clientX, y: t.clientY, px: t.clientX, pt: ev.timeStamp, v: 0, on: false, pos: 0, w: $("side").querySelector('[data-sidebar="panel"]').offsetWidth };
+}, { passive: true });
+$("shell").addEventListener("touchmove", (ev) => {
+  if (!swipe) return;
+  const t = ev.touches[0], dx = t.clientX - swipe.x, dy = t.clientY - swipe.y;
+  if (!swipe.on) {
+    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+    if (Math.abs(dx) < Math.abs(dy) * 1.2 || (dx > 0) === swipe.open || !ev.cancelable) {
+      swipe = null;
+      return;
+    }
+    swipe.on = true;
+    $("shell").classList.add("drawer");
+    $("main").style.transition = "none";
+  }
+  ev.preventDefault();
+  if (ev.timeStamp > swipe.pt) swipe.v = (t.clientX - swipe.px) / (ev.timeStamp - swipe.pt);
+  Object.assign(swipe, { px: t.clientX, pt: ev.timeStamp, pos: Math.max(0, Math.min(swipe.w, (swipe.open ? swipe.w : 0) + dx)) });
+  $("main").style.translate = swipe.pos + "px 0";
+}, { passive: false });
+function settle(ev) {
+  const s = swipe;
+  swipe = null;
+  if (!s) return;
+  if (!s.on) {
+    if (s.open && ev.type === "touchend" && $("main").contains(ev.target)) {
+      ev.preventDefault();
+      drawer(false);
+    }
+    return;
+  }
+  if (ev.cancelable) ev.preventDefault();
+  $("main").style.transition = $("main").style.translate = "";
+  drawer(Math.abs(s.v) > 0.3 ? s.v > 0 : s.pos > s.w / 2);
+}
+$("shell").addEventListener("touchend", settle);
+$("shell").addEventListener("touchcancel", settle);
+
+// android's back closes what is open before it leaves the app
+window.afkBack = () => {
+  if (pop.kind) pop.close();
+  else if (state.menu || input.value.startsWith("/")) escape();
+  else if ($("main").dataset.sidebarShelf) drawer(false);
+  else return false;
+  return true;
+};
+
 $("new").onclick = () => {
   drawer(false);
   newSession();
@@ -1640,6 +1706,12 @@ $("new").onclick = () => {
 $("usage").onclick = () => showLimits(!limits.open);
 $("phone").onclick = openPhone;
 if (window.afkAndroid) {
+  window.afkInsets = () => {
+    const [top, bottom] = window.afkAndroid.insets().split(",");
+    document.documentElement.style.setProperty("--afk-top", top + "px");
+    document.documentElement.style.setProperty("--afk-bottom", bottom + "px");
+  };
+  window.afkInsets();
   $("phone").hidden = true;
   $("rescan").hidden = false;
   $("rescan").onclick = () => window.afkAndroid.scan();
