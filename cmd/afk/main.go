@@ -20,9 +20,18 @@ import (
 )
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "compact" {
-		fatalIf(compact(os.Args[2:]))
-		return
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "compact":
+			fatalIf(compact(os.Args[2:]))
+			return
+		case "gui":
+			fatalIf(window())
+			return
+		case "web":
+			fatalIf(web(os.Args[2:]))
+			return
+		}
 	}
 	var (
 		prompt  = flag.String("p", "", "run one prompt headless and print the final answer")

@@ -304,8 +304,19 @@ func (d *Daemon) Handle(p *rpc.Peer, method string, raw json.RawMessage) (any, e
 		d.mu.Unlock()
 		return proto.PingResult{Build: d.Build, Busy: busy}, nil
 
-	case proto.MConfig:
-		return d.Cfg, nil
+	case proto.MConfig: // read again: clients change it while afkd runs
+		return config.Load(d.Paths)
+
+	case proto.MConfigSet:
+		a, err := decode[proto.ConfigSetParams](raw)
+		if err != nil {
+			return nil, err
+		}
+		switch a.Key {
+		case "theme", "model", "thinking":
+			return nil, config.Set(d.Paths, a.Key, a.Value)
+		}
+		return nil, fmt.Errorf("cannot set %q", a.Key)
 
 	case proto.MSessionList:
 		return d.list(), nil

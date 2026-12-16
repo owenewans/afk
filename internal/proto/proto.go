@@ -26,6 +26,7 @@ const (
 	MAuthSet       = "auth.set"
 	MAuthDelete    = "auth.delete"
 	MConfig        = "config.get"
+	MConfigSet     = "config.set"        // ConfigSetParams: remember theme, model or thinking
 	MOAuthStart    = "auth.oauth.start"  // begin a subscription sign-in
 	MOAuthCancel   = "auth.oauth.cancel" // abandon it
 )
@@ -147,6 +148,11 @@ type UsageInfo struct {
 	Plan     string        `json:"plan,omitempty"`
 	Windows  []UsageWindow `json:"windows,omitempty"`
 	Error    string        `json:"error,omitempty"`
+}
+
+type ConfigSetParams struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
 }
 
 type AuthSetParams struct {

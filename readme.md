@@ -6,7 +6,7 @@
 
 ## install
 
-requires go 1.27 or newer:
+requires go 1.27 or newer, and webkit2gtk 4.1 for the gui:
 
 ```sh
 go tool mage -d build
@@ -16,6 +16,8 @@ go tool mage -d build
 
 ```sh
 ./bin/afk
+./bin/afk gui
+./bin/afk web
 ./bin/afk -p "fix the failing test"
 ```
 

@@ -1,0 +1,49 @@
+<!doctype html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#161616">
+<title>afk</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="app.css">
+<script src="markdown-it.min.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <button id="new" class="row"><span class="icon" data-icon="edit"></span><span>New session</span></button>
+    <nav id="sessions"></nav>
+  </aside>
+  <div id="scrim"></div>
+  <main id="main" class="home">
+    <header>
+      <button id="burger" class="ghost" aria-label="Sessions"><span class="icon" data-icon="menu"></span></button>
+      <span id="title"></span>
+    </header>
+    <div id="scroll"><div id="chat"></div></div>
+    <div id="dock">
+      <div id="composer">
+        <div id="panel"><div><div id="list"></div></div></div>
+        <textarea id="input" rows="1" autofocus></textarea>
+        <input id="secret" type="password" autocomplete="off" hidden>
+        <div id="controls">
+          <button id="model" class="chip"></button>
+          <button id="thinking" class="ghost" aria-label="Thinking"><span class="icon" data-icon="brain"></span></button>
+          <span class="grow"></span>
+          <button id="send" aria-label="Send"><span class="icon" data-icon="up"></span></button>
+        </div>
+      </div>
+      <div id="meter"></div>
+    </div>
+  </main>
+</div>
+<div id="offline" hidden>
+  <b>No connection</b>
+  <button id="reconnect">Reconnect</button>
+</div>
+<div id="toasts"></div>
+</body>
+</html>
