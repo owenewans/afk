@@ -10,8 +10,23 @@ function el(tag, cls, text) {
   return e;
 }
 
-// Most of these are bb's own icons (MIT, see asset/bb-license).
+// Icons are bb's (asset/bb-license) and Hugeicons (asset/hugeicons-license);
+// provider logos are LobeHub's (asset/lobe-icons-license).
 const icons = {
+  code: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M17 8L18.8398 9.85008C19.6133 10.6279 20 11.0168 20 11.5C20 11.9832 19.6133 12.3721 18.8398 13.1499L17 15\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/><path d=\"M7 8L5.16019 9.85008C4.38673 10.6279 4 11.0168 4 11.5C4 11.9832 4.38673 12.3721 5.16019 13.1499L7 15\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/><path d=\"M14.5 4L9.5 20\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/></svg>",
+  bug: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M3.01309 4.99084C2.89323 6.05084 3.55249 8.42285 6.48923 8.42285\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M17.5951 8.38081C18.8357 8.57881 21.1132 7.49881 20.9957 5.00281\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M20.9928 20.9989C21.0528 19.9429 20.1777 17.5549 17.599 17.4229\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M6.45163 17.4708C5.65013 17.2308 3.01306 18.3348 3.01306 20.9988\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M9.3299 6.11884C9.35388 5.09884 9.84533 2.99884 12.0029 2.99884C13.9208 2.99884 14.5861 4.61884 14.676 6.11884M6.26131 9.41884C6.38118 8.63884 7.29216 6.81484 9.36586 6.63484C11.4635 6.55564 14.3403 6.58684 14.8797 6.67084C15.5869 6.73377 17.2951 7.43884 17.7506 9.41884C17.9124 10.4388 17.8285 11.8788 17.8524 12.7188C17.8165 13.5588 17.9207 15.2623 17.7565 16.1388C17.6367 17.0988 16.9894 18.4668 16.1024 19.3068C14.7838 20.7228 11.1639 22.2108 8.03534 19.4508C6.41713 17.8908 6.30925 16.3788 6.18939 15.7788C6.15725 15.4571 6.15875 13.8763 6.16541 12.3588C6.14144 11.046 6.17235 9.78063 6.26131 9.41884Z\" stroke=\"currentColor\" stroke-width=\"1.5\"/><path d=\"M3.01306 12.8988H5.9498\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M20.9929 12.8988L18.1161 12.8988\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M12.0033 16.4988L12.0033 20.2788\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/></svg>",
+  db: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><ellipse cx=\"12\" cy=\"5\" rx=\"8\" ry=\"3\" stroke=\"currentColor\" stroke-width=\"1.5\"/><path d=\"M7 10.842C7.60158 11.0229 8.27434 11.1718 9 11.282\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M20 12C20 13.6569 16.4183 15 12 15C7.58172 15 4 13.6569 4 12\" stroke=\"currentColor\" stroke-width=\"1.5\"/><path d=\"M7 17.842C7.60158 18.0229 8.27434 18.1718 9 18.282\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M20 5V19C20 20.6569 16.4183 22 12 22C7.58172 22 4 20.6569 4 19V5\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg>",
+  terminal2: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M7 7L8.22654 8.05719C8.74218 8.50163 9 8.72386 9 9C9 9.27614 8.74218 9.49836 8.22654 9.94281L7 11\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/><path d=\"M11 11H14\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/><path d=\"M12 21C15.7497 21 17.6246 21 18.9389 20.0451C19.3634 19.7367 19.7367 19.3634 20.0451 18.9389C21 17.6246 21 15.7497 21 12C21 8.25027 21 6.3754 20.0451 5.06107C19.7367 4.6366 19.3634 4.26331 18.9389 3.95491C17.6246 3 15.7497 3 12 3C8.25027 3 6.3754 3 5.06107 3.95491C4.6366 4.26331 4.26331 4.6366 3.95491 5.06107C3 6.3754 3 8.25027 3 12C3 15.7497 3 17.6246 3.95491 18.9389C4.26331 19.3634 4.6366 19.7367 5.06107 20.0451C6.3754 21 8.25027 21 12 21Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/></svg>",
+  bolt: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M8.62814 12.6736H8.16918C6.68545 12.6736 5.94358 12.6736 5.62736 12.1844C5.31114 11.6953 5.61244 11.0138 6.21504 9.65083L8.02668 5.55323C8.57457 4.314 8.84852 3.69438 9.37997 3.34719C9.91142 3 10.5859 3 11.935 3H14.0244C15.6632 3 16.4826 3 16.7916 3.53535C17.1007 4.0707 16.6942 4.78588 15.8811 6.21623L14.8092 8.10188C14.405 8.81295 14.2029 9.16849 14.2057 9.45952C14.2094 9.83775 14.4105 10.1862 14.7354 10.377C14.9854 10.5239 15.3927 10.5239 16.2074 10.5239C17.2373 10.5239 17.7523 10.5239 18.0205 10.7022C18.3689 10.9338 18.5513 11.3482 18.4874 11.7632C18.4382 12.0826 18.0918 12.4656 17.399 13.2317L11.8639 19.3523C10.7767 20.5545 10.2331 21.1556 9.86807 20.9654C9.50303 20.7751 9.67833 19.9822 10.0289 18.3962L10.7157 15.2896C10.9826 14.082 11.1161 13.4782 10.7951 13.0759C10.4741 12.6736 9.85877 12.6736 8.62814 12.6736Z\" stroke=\"currentColor\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/></svg>",
+  flask: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M14.5405 2V4.48622C14.5405 6.23417 14.5405 7.10814 14.7545 7.94715C14.9685 8.78616 15.3879 9.55654 16.2267 11.0973L17.3633 13.1852C19.5008 17.1115 20.5696 19.0747 19.6928 20.53L19.6792 20.5522C18.7896 22 16.5264 22 12 22C7.47357 22 5.21036 22 4.3208 20.5522L4.30725 20.53C3.43045 19.0747 4.49918 17.1115 6.63666 13.1852L7.7733 11.0973C8.61209 9.55654 9.03149 8.78616 9.24548 7.94715C9.45947 7.10814 9.45947 6.23417 9.45947 4.48622V2\" stroke=\"currentColor\" stroke-width=\"1.5\"/><path d=\"M9 16.002L9.00868 15.9996\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"/><path d=\"M15 18.002L15.0087 17.9996\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"/><path d=\"M8 2L16 2\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/><path d=\"M7.5 11.5563C8.5 10.4029 10.0994 11.2343 12 12.3182C14.5 13.7439 16 12.65 16.5 11.6152\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/></svg>",
+  cog: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M21.3175 7.14139L20.8239 6.28479C20.4506 5.63696 20.264 5.31305 19.9464 5.18388C19.6288 5.05472 19.2696 5.15664 18.5513 5.36048L17.3311 5.70418C16.8725 5.80994 16.3913 5.74994 15.9726 5.53479L15.6357 5.34042C15.2766 5.11043 15.0004 4.77133 14.8475 4.37274L14.5136 3.37536C14.294 2.71534 14.1842 2.38533 13.9228 2.19657C13.6615 2.00781 13.3143 2.00781 12.6199 2.00781H11.5051C10.8108 2.00781 10.4636 2.00781 10.2022 2.19657C9.94085 2.38533 9.83106 2.71534 9.61149 3.37536L9.27753 4.37274C9.12465 4.77133 8.84845 5.11043 8.48937 5.34042L8.15249 5.53479C7.73374 5.74994 7.25259 5.80994 6.79398 5.70418L5.57375 5.36048C4.85541 5.15664 4.49625 5.05472 4.17867 5.18388C3.86109 5.31305 3.67445 5.63696 3.30115 6.28479L2.80757 7.14139C2.45766 7.74864 2.2827 8.05227 2.31666 8.37549C2.35061 8.69871 2.58483 8.95918 3.05326 9.48012L4.0843 10.6328C4.3363 10.9518 4.51521 11.5078 4.51521 12.0077C4.51521 12.5078 4.33636 13.0636 4.08433 13.3827L3.05326 14.5354C2.58483 15.0564 2.35062 15.3168 2.31666 15.6401C2.2827 15.9633 2.45766 16.2669 2.80757 16.8741L3.30114 17.7307C3.67443 18.3785 3.86109 18.7025 4.17867 18.8316C4.49625 18.9608 4.85542 18.8589 5.57377 18.655L6.79394 18.3113C7.25263 18.2055 7.73387 18.2656 8.15267 18.4808L8.4895 18.6752C8.84851 18.9052 9.12464 19.2442 9.2775 19.6428L9.61149 20.6403C9.83106 21.3003 9.94085 21.6303 10.2022 21.8191C10.4636 22.0078 10.8108 22.0078 11.5051 22.0078H12.6199C13.3143 22.0078 13.6615 22.0078 13.9228 21.8191C14.1842 21.6303 14.294 21.3003 14.5136 20.6403L14.8476 19.6428C15.0004 19.2442 15.2765 18.9052 15.6356 18.6752L15.9724 18.4808C16.3912 18.2656 16.8724 18.2055 17.3311 18.3113L18.5513 18.655C19.2696 18.8589 19.6288 18.9608 19.9464 18.8316C20.264 18.7025 20.4506 18.3785 20.8239 17.7307L21.3175 16.8741C21.6674 16.2669 21.8423 15.9633 21.8084 15.6401C21.7744 15.3168 21.5402 15.0564 21.0718 14.5354L20.0407 13.3827C19.7887 13.0636 19.6098 12.5078 19.6098 12.0077C19.6098 11.5078 19.7888 10.9518 20.0407 10.6328L21.0718 9.48012C21.5402 8.95918 21.7744 8.69871 21.8084 8.37549C21.8423 8.05227 21.6674 7.74864 21.3175 7.14139Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M15.5195 12C15.5195 13.933 13.9525 15.5 12.0195 15.5C10.0865 15.5 8.51953 13.933 8.51953 12C8.51953 10.067 10.0865 8.5 12.0195 8.5C13.9525 8.5 15.5195 10.067 15.5195 12Z\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg>",
+  globe: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><circle cx=\"12\" cy=\"12\" r=\"10\" stroke=\"currentColor\" stroke-width=\"1.5\"/><path d=\"M8 12C8 18 12 22 12 22C12 22 16 18 16 12C16 6 12 2 12 2C12 2 8 6 8 12Z\" stroke=\"currentColor\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/><path d=\"M21 15H3\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/><path d=\"M21 9H3\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/></svg>",
+  lock: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M12 16.5V14.5\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M4.2678 18.8447C4.49268 20.515 5.87612 21.8235 7.55965 21.9009C8.97626 21.966 10.4153 22 12 22C13.5847 22 15.0237 21.966 16.4403 21.9009C18.1239 21.8235 19.5073 20.515 19.7322 18.8447C19.8789 17.7547 20 16.6376 20 15.5C20 14.3624 19.8789 13.2453 19.7322 12.1553C19.5073 10.485 18.1239 9.17649 16.4403 9.09909C15.0237 9.03397 13.5847 9 12 9C10.4153 9 8.97626 9.03397 7.55965 9.09909C5.87612 9.17649 4.49268 10.485 4.2678 12.1553C4.12104 13.2453 3.99999 14.3624 3.99999 15.5C3.99999 16.6376 4.12104 17.7547 4.2678 18.8447Z\" stroke=\"currentColor\" stroke-width=\"1.5\"/><path d=\"M7.5 9V6.5C7.5 4.01472 9.51472 2 12 2C14.4853 2 16.5 4.01472 16.5 6.5V9\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/></svg>",
+  send2: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M21.0477 3.05293C18.8697 0.707363 2.48648 6.4532 2.50001 8.551C2.51535 10.9299 8.89809 11.6617 10.6672 12.1581C11.7311 12.4565 12.016 12.7625 12.2613 13.8781C13.3723 18.9305 13.9301 21.4435 15.2014 21.4996C17.2278 21.5892 23.1733 5.342 21.0477 3.05293Z\" stroke=\"currentColor\" stroke-width=\"1.5\"/><path d=\"M11.5 12.5L15 9\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/></svg>",
+  chat: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M12.0045 12H12.0135M16 12H16.009M8.009 12H8.01797\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"/><path d=\"M21.5 12C21.5 17.2467 17.2467 21.5 12 21.5C10.3719 21.5 8.8394 21.0904 7.5 20.3687C5.63177 19.362 4.37462 20.2979 3.26592 20.4658C3.09774 20.4913 2.93024 20.4302 2.80997 20.31C2.62741 20.1274 2.59266 19.8451 2.6935 19.6074C3.12865 18.5818 3.5282 16.6382 2.98341 15C2.6698 14.057 2.5 13.0483 2.5 12C2.5 6.75329 6.75329 2.5 12 2.5C17.2467 2.5 21.5 6.75329 21.5 12Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/></svg>",
+  phone: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M12 19H12.01\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"/><path d=\"M13.5 2H10.5C8.14298 2 6.96447 2 6.23223 2.73223C5.5 3.46447 5.5 4.64298 5.5 7V17C5.5 19.357 5.5 20.5355 6.23223 21.2678C6.96447 22 8.14298 22 10.5 22H13.5C15.857 22 17.0355 22 17.7678 21.2678C18.5 20.5355 18.5 19.357 18.5 17V7C18.5 4.64298 18.5 3.46447 17.7678 2.73223C17.0355 2 15.857 2 13.5 2Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/></svg>",
+  edit: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M16.4249 4.60509L17.4149 3.6151C18.2351 2.79497 19.5648 2.79497 20.3849 3.6151C21.205 4.43524 21.205 5.76493 20.3849 6.58507L19.3949 7.57506M16.4249 4.60509L9.76558 11.2644C9.25807 11.772 8.89804 12.4078 8.72397 13.1041L8 16L10.8959 15.276C11.5922 15.102 12.228 14.7419 12.7356 14.2344L19.3949 7.57506M16.4249 4.60509L19.3949 7.57506\" stroke=\"currentColor\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/><path d=\"M18.9999 13.5C18.9999 16.7875 18.9999 18.4312 18.092 19.5376C17.9258 19.7401 17.7401 19.9258 17.5375 20.092C16.4312 21 14.7874 21 11.4999 21H11C7.22876 21 5.34316 21 4.17159 19.8284C3.00003 18.6569 3 16.7712 3 13V12.5C3 9.21252 3 7.56879 3.90794 6.46244C4.07417 6.2599 4.2599 6.07417 4.46244 5.90794C5.56879 5 7.21252 5 10.5 5\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/></svg>",
+  key: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M15.5 14.5C18.8137 14.5 21.5 11.8137 21.5 8.5C21.5 5.18629 18.8137 2.5 15.5 2.5C12.1863 2.5 9.5 5.18629 9.5 8.5C9.5 9.38041 9.68962 10.2165 10.0303 10.9697L2.5 18.5V21.5H5.5V19.5H7.5V17.5H9.5L13.0303 13.9697C13.7835 14.3104 14.6196 14.5 15.5 14.5Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/><path d=\"M17.5 6.5L16.5 7.5\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/></svg>",
   toggle: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M2 12C2 8.31087 2 6.4663 2.81382 5.15877C3.1149 4.67502 3.48891 4.25427 3.91891 3.91554C5.08116 3 6.72077 3 10 3H14C17.2792 3 18.9188 3 20.0811 3.91554C20.5111 4.25427 20.8851 4.67502 21.1862 5.15877C22 6.4663 22 8.31087 22 12C22 15.6891 22 17.5337 21.1862 18.8412C20.8851 19.325 20.5111 19.7457 20.0811 20.0845C18.9188 21 17.2792 21 14 21H10C6.72077 21 5.08116 21 3.91891 20.0845C3.48891 19.7457 3.1149 19.325 2.81382 18.8412C2 17.5337 2 15.6891 2 12Z\" stroke=\"currentColor\" stroke-width=\"1.5\"></path><path d=\"M9.5 3L9.5 21\" stroke=\"currentColor\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path><path d=\"M5 7H6M5 10H6\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path></svg>",
   home: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M12.8924 2.80982L21.4876 9.59547C21.8112 9.85095 22 10.2405 22 10.6528C22 11.3969 21.3969 12 20.6528 12H20V15.5C20 18.3284 20 19.7426 19.1213 20.6213C18.2426 21.5 16.8284 21.5 14 21.5H10C7.17157 21.5 5.75736 21.5 4.87868 20.6213C4 19.7426 4 18.3284 4 15.5V12H3.34716C2.60315 12 2 11.3969 2 10.6528C2 10.2405 2.1888 9.85095 2.5124 9.59547L11.1076 2.80982C11.3617 2.60915 11.6761 2.5 12 2.5C12.3239 2.5 12.6383 2.60915 12.8924 2.80982Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path><path d=\"M14.5 21.5V17C14.5 16.0654 14.5 15.5981 14.299 15.25C14.1674 15.022 13.978 14.8326 13.75 14.701C13.4019 14.5 12.9346 14.5 12 14.5C11.0654 14.5 10.5981 14.5 10.25 14.701C10.022 14.8326 9.83261 15.022 9.70096 15.25C9.5 15.5981 9.5 16.0654 9.5 17V21.5\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path></svg>",
   search: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M17 17L21 21\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path><path d=\"M19 11C19 6.58172 15.4183 3 11 3C6.58172 3 3 6.58172 3 11C3 15.4183 6.58172 19 11 19C15.4183 19 19 15.4183 19 11Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path></svg>",
@@ -44,7 +59,15 @@ document.querySelectorAll("[data-icon]").forEach((e) => {
   e.classList.add("has-icon");
 });
 
-const logos = { anthropic: "claude", claude: "claude", "claude-code": "claude", xai: "grok", grok: "grok", antigravity: "antigravity", google: "gemini", gemini: "gemini", "gemini-cli": "gemini" };
+const logos = {
+  anthropic: "claude", antigravity: "antigravity", cerebras: "cerebras", copilot: "githubcopilot", deepseek: "deepseek",
+  "fireworks-ai": "fireworks", "github-copilot": "githubcopilot", google: "gemini", "google-vertex": "gemini", groq: "groq",
+  mistral: "mistral", moonshotai: "moonshot", nvidia: "nvidia", openai: "openai", "openai-codex": "openai", openrouter: "openrouter",
+  togetherai: "together", xai: "grok", zai: "zai",
+};
+
+// what the namer in afkd can pick for a session
+const sessionIcons = { code: "code", bug: "bug", db: "db", terminal: "terminal2", bolt: "bolt", flask: "flask", cog: "cog", globe: "globe", lock: "lock", send: "send2" };
 function logo(provider, cls) {
   const s = el("span", "logo " + cls), l = logos[provider];
   s.setAttribute("aria-hidden", "true");
@@ -144,6 +167,7 @@ async function connect() {
     state.cfg = await rpc.call("config.get");
     applyTheme(state.cfg.Theme);
     state.sessions = (await rpc.call("session.list")) || [];
+    loadNames();
     if (state.sid) await attach(state.sid);
     $("offline").hidden = true;
     draw();
@@ -169,6 +193,7 @@ const state = {
   meterAt: 0,
   expand: false,
   efforts: {},
+  names: {},
   menu: null, // {kind, cmd, items, cur, stage, target, confirm, url, code}
   pal: 0,
 };
@@ -291,7 +316,8 @@ function applyEvent(e) {
 
 function onNotification(method, p) {
   if (method === "event") {
-    if (p.session === state.sid) applyEvent(p.event);
+    if (p.session === want) early.push(p.event);
+    else if (p.session === state.sid && !want) applyEvent(p.event);
   } else if (method === "session.changed") {
     const i = state.sessions.findIndex((s) => s.id === p.id);
     if (i < 0) state.sessions.unshift(p);
@@ -312,28 +338,59 @@ function onNotification(method, p) {
     if (!mn || mn.stage !== "oauth" || mn.target.id !== p.provider) return;
     closeMenu();
     if (p.error) notify("Sign-in to " + mn.target.label + " failed: " + p.error, true);
-    else notify("Signed in to " + mn.target.label);
+    else {
+      notify("Signed in to " + mn.target.label);
+      loadNames();
+    }
   }
 }
 
-async function attach(id) {
-  const res = await rpc.call("session.attach", { id });
+// Clicking through sessions quickly keeps one request in flight and then asks
+// for wherever the user ended up; events that beat the reply wait for it.
+let want = null, flight = null, early = [];
+
+function attach(id) {
+  want = id;
   state.sid = id;
-  state.info = res.info;
-  state.items = itemsFromMessages(res.messages);
-  state.work = -1;
-  for (let i = state.items.length - 1; i >= 0; i--) {
-    if (state.items[i].kind === "work") { state.work = i; break; }
-  }
-  state.running = res.info.running;
-  state.meter = res.info.meter;
-  state.meterAt = Date.now();
-  draw();
   renderSessions();
-  scrollToEnd();
+  if (!flight) flight = pump().finally(() => { flight = null; });
+  return flight;
+}
+
+async function pump() {
+  while (want) {
+    const id = want;
+    early = [];
+    let res;
+    try {
+      res = await rpc.call("session.attach", { id });
+    } catch (e) {
+      if (want !== id) continue;
+      want = null;
+      state.sid = state.info ? state.info.id : "";
+      renderSessions();
+      throw e;
+    }
+    if (want !== id) continue;
+    want = null;
+    state.info = res.info;
+    state.items = itemsFromMessages(res.messages);
+    state.work = -1;
+    for (let i = state.items.length - 1; i >= 0; i--) {
+      if (state.items[i].kind === "work") { state.work = i; break; }
+    }
+    state.running = res.info.running;
+    state.meter = res.info.meter;
+    state.meterAt = Date.now();
+    for (const e of early.splice(0)) if (e.type !== "resync") applyEvent(e);
+    draw();
+    renderSessions();
+    scrollToEnd();
+  }
 }
 
 function newSession() {
+  want = null;
   if (state.sid) rpc.call("session.detach").catch(() => {});
   Object.assign(state, { sid: "", info: null, items: [], work: -1, running: false, meter: null });
   draw();
@@ -344,6 +401,7 @@ function newSession() {
 function openSession(id) {
   drawer(false);
   if (id === "new") return newSession();
+  if (id === state.sid && !want) return;
   attach(id).catch((e) => notify(e.message, true));
 }
 
@@ -505,8 +563,10 @@ function fillWork(e, it, live) {
   const label = e.querySelector("button > .label");
   label.textContent = live ? "Working" : "Worked for " + dur(it.secs);
   label.classList.toggle("shimmer", live);
-  e.classList.toggle("open", it.open ?? state.expand);
-  if (!it.dirty && e.dataset.filled) return;
+  const open = it.open ?? state.expand;
+  e.classList.toggle("open", open);
+  if (it.dirty) delete e.dataset.filled;
+  if (!open || e.dataset.filled) return;
   e.dataset.filled = "1";
   const kids = e.querySelector(".kids");
   kids.replaceChildren(...it.kids.map((k) => {
@@ -581,14 +641,18 @@ function draw() {
     renderChat();
     renderMeter();
     renderControls();
-    const home = !state.sid && !state.items.length;
-    $("main").classList.toggle("home", home);
-    if (home) $("home").setAttribute("aria-current", "page");
-    else $("home").removeAttribute("aria-current");
+    $("main").classList.toggle("home", !state.sid && !state.items.length);
     $("actions").hidden = !state.sid;
     $("title").textContent = (state.info && state.info.name) || "";
     document.title = (state.info && state.info.name) || "afk";
   });
+}
+
+async function loadNames() {
+  try {
+    for (const p of (await rpc.call("catalog.models")) || []) for (const m of p.models) state.names[p.id + "/" + m.id] = m.name || m.id;
+    draw();
+  } catch {}
 }
 
 const levelName = (l) => ({ off: "Off", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra High", max: "Max" })[l] || l;
@@ -597,7 +661,7 @@ function renderControls() {
   const chip = $("model"), key = modelKey(), cut = key.indexOf("/");
   const parts = [];
   if (cut > 0) {
-    parts.push(logo(key.slice(0, cut), "size-4 shrink-0"), el("span", "min-w-0 truncate", key.slice(cut + 1)), el("span", "shrink-0 text-subtle-foreground", levelName(thinkingNow())));
+    parts.push(logo(key.slice(0, cut), "size-4 shrink-0"), el("span", "min-w-0 truncate", state.names[key] || key.slice(cut + 1)), el("span", "shrink-0 text-subtle-foreground", levelName(thinkingNow())));
   } else parts.push(el("span", "min-w-0 truncate", "No model"));
   parts.push(icon("chevdown", "icon14 shrink-0 text-subtle-foreground/75"));
   chip.replaceChildren(...parts);
@@ -622,7 +686,7 @@ const pop = {
   leave: null,
   open(kind, anchor, cls, place) {
     this.close();
-    Object.assign(this, { kind, anchor });
+    Object.assign(this, { kind, anchor, point: null });
     this.box.className = "fixed z-50 rounded-md border border-border bg-popover text-popover-foreground shadow-md outline-none overflow-hidden " + cls;
     this.box.replaceChildren();
     this.box.hidden = false;
@@ -631,11 +695,18 @@ const pop = {
   },
   position() {
     if (!this.kind) return;
+    if (this.point) {
+      const b = this.box;
+      b.style.left = Math.max(4, Math.min(this.point.x, innerWidth - b.offsetWidth - 4)) + "px";
+      b.style.top = Math.max(4, Math.min(this.point.y, innerHeight - b.offsetHeight - 4)) + "px";
+      return;
+    }
     const r = this.anchor.getBoundingClientRect(), b = this.box;
     let x = r.left, y;
     if (this.place === "above") y = r.top - b.offsetHeight - 4;
     else if (this.place === "above-end") { x = r.right - b.offsetWidth; y = r.top - b.offsetHeight - 4; }
     else if (this.place === "right") { x = r.right + 6; y = r.bottom - b.offsetHeight; }
+    else if (this.place === "middle") { x = (innerWidth - b.offsetWidth) / 2; y = (innerHeight - b.offsetHeight) / 2; }
     else y = r.bottom + 4;
     b.style.left = Math.max(4, Math.min(x, innerWidth - b.offsetWidth - 4)) + "px";
     b.style.top = Math.max(4, y) + "px";
@@ -700,7 +771,9 @@ async function openPicker() {
     for (const p of words.length ? ps : [tab]) {
       for (const m of p.models) {
         const id = p.id + "/" + m.id;
-        if (words.every((w) => (id + " " + p.name).toLowerCase().includes(w))) shown.push({ id, label: m.id });
+        const label = m.name || m.id;
+        state.names[id] = label;
+        if (words.every((w) => (id + " " + label + " " + p.name).toLowerCase().includes(w))) shown.push({ id, label });
       }
     }
     if (cur >= shown.length) cur = shown.length - 1;
@@ -786,7 +859,7 @@ function swatches(name) {
 
 function openSettings() {
   if (pop.kind === "settings") return pop.close();
-  pop.open("settings", $("settings"), "p-1 w-52", "right");
+  pop.open("settings", $("settings"), "p-1 w-52", "above");
   let choice = state.cfg.Theme;
   const names = Object.keys(themes), rows = [];
   const mark = () => rows.forEach((b, i) => b.classList.toggle("bg-state-hover", names[i] === choice));
@@ -808,7 +881,7 @@ function openSettings() {
     rows.push(b);
     pop.box.append(b);
   }
-  pop.box.append(el("div", "my-1 border-t border-border"), menuRow("key", "Login", () => {
+  pop.box.append(el("div", "my-1 border-t border-sidebar-border"), menuRow("key", "Login", () => {
     pop.close();
     drawer(false);
     run("/login");
@@ -852,36 +925,72 @@ function regen(id) {
   });
 }
 
+let renaming = "";
+
 function renderSessions() {
+  if (renaming) return;
   $("sessions").replaceChildren(...state.sessions.map((s) => {
     const on = s.id === state.sid;
     const row = el("div", "session bb-sidebar-hover-actions-row group/thread-row flex w-full items-center gap-2 rounded-md pr-0 text-sm transition-none relative h-[var(--bb-sidebar-row-height)] cursor-pointer text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground bb-sidebar-accent-row select-none" + (on ? " on bg-sidebar-accent text-sidebar-accent-foreground" : ""));
     row.style.paddingLeft = "8px";
-    const left = el("span", "relative flex min-w-0 flex-1 items-center self-stretch");
-    const mark = el("span", "flex size-4 shrink-0 items-center justify-center mr-2 text-muted-foreground");
-    mark.append(logo(s.provider, "size-3.5"));
-    left.append(mark, el("span", "name min-w-0 truncate whitespace-pre" + (s.naming ? " shimmer" : ""), s.naming ? "naming" : s.name || "unnamed"));
+    const left = el("span", "relative flex min-w-0 flex-1 items-center gap-2 self-stretch");
+    left.append(icon(sessionIcons[s.icon] || "chat", "icon16 text-muted-foreground"), el("span", "name min-w-0 truncate whitespace-pre" + (s.naming ? " shimmer" : ""), s.naming ? "naming" : s.name || "unnamed"));
     const slot = el("span", "relative shrink-0 h-7 w-7");
     if (s.running || (on && state.running)) {
-      const spin = el("span", "bb-sidebar-hover-actions-fade absolute inset-0 flex items-center justify-center text-subtle-foreground");
+      const spin = el("span", "absolute inset-0 flex items-center justify-center text-subtle-foreground");
       spin.append(icon("run", "icon16 spin running"));
       slot.append(spin);
     }
-    const acts = el("div", "bb-sidebar-hover-actions absolute inset-y-0 right-0 z-10 flex items-center justify-end");
-    const b = el("button", "regen inline-flex items-center justify-center h-7 w-7 text-subtle-foreground hover:text-muted-foreground hover:bg-state-hover relative m-0 shrink-0 cursor-pointer rounded-md p-0 outline-none");
-    b.title = "Regenerate name";
-    b.setAttribute("aria-label", "Regenerate name");
-    b.append(icon("refresh"));
-    b.onclick = (ev) => {
-      ev.stopPropagation();
-      regen(s.id);
-    };
-    acts.append(b);
-    slot.append(acts);
     row.append(left, slot);
     row.onclick = () => openSession(s.id);
+    row.oncontextmenu = (ev) => {
+      ev.preventDefault();
+      sessionMenu(s, row, ev.clientX, ev.clientY);
+    };
     return row;
   }));
+}
+
+function sessionMenu(s, row, x, y) {
+  pop.open("session", row, "p-1 min-w-44", "");
+  pop.point = { x, y };
+  pop.box.append(
+    menuRow("edit", "Rename", () => { pop.close(); rename(s, row); }),
+    menuRow("refresh", "Regenerate name", () => { pop.close(); regen(s.id); }),
+  );
+  pop.position();
+}
+
+function rename(s, row) {
+  renaming = s.id;
+  const name = row.querySelector(".name");
+  const box = el("input", "rename min-w-0 flex-1 rounded-sm bg-background px-1 text-sm text-foreground outline-none");
+  box.value = s.name;
+  box.onclick = (ev) => ev.stopPropagation();
+  name.replaceWith(box);
+  const end = (save) => {
+    if (renaming !== s.id) return;
+    renaming = "";
+    const v = box.value.trim();
+    if (save && v && v !== s.name) {
+      rpc.call("session.rename", { id: s.id, name: v, icon: s.icon }).catch((e) => notify(e.message, true));
+      s.name = v;
+      if (s.id === state.sid && state.info) state.info.name = v;
+    }
+    renderSessions();
+    draw();
+  };
+  box.onkeydown = (ev) => {
+    if (ev.isComposing) return;
+    ev.stopPropagation();
+    if (ev.key === "Enter") end(true);
+    else if (ev.key === "Escape") end(false);
+  };
+  box.onblur = () => end(true);
+  setTimeout(() => {
+    box.focus();
+    box.select();
+  });
 }
 
 // ---- panel ------------------------------------------------------------------
@@ -1033,8 +1142,6 @@ function renderPanel(opening) {
       }
     }
     rows.push(d);
-  } else if (mn.kind === "usage") {
-    rows.push(...usageRows(mn.usage));
   } else {
     let n = 0;
     for (const it of visible()) {
@@ -1074,37 +1181,114 @@ function renderPanel(opening) {
 }
 
 function resetsIn(unix) {
-  const s = unix - Date.now() / 1000;
-  if (s < 60) return "now";
-  if (s < 3600) return Math.floor(s / 60) + "m";
-  if (s < 172800) return Math.floor(s / 3600) + "h" + String(Math.floor(s / 60) % 60).padStart(2, "0") + "m";
-  return Math.floor(s / 86400) + "d";
+  const m = Math.ceil((unix - Date.now() / 1000) / 60);
+  if (m <= 0) return "now";
+  if (m < 60) return m + "m";
+  if (m < 1440) return Math.floor(m / 60) + "h " + (m % 60) + "m";
+  return Math.floor(m / 1440) + "d " + Math.floor((m % 1440) / 60) + "h";
 }
 
-function usageRows(list) {
-  const say = (text, cls) => el("div", "say px-2 py-1.5 text-xs text-muted-foreground" + (cls || ""), text);
-  if (!list) return [say("fetching", " shimmer")];
-  if (!list.length) return [say("no subscription signed in")];
-  const num = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(2));
-  const amount = (v, unit) => (unit === "$" ? "$" + num(v) : num(v) + (unit ? " " + unit : ""));
-  return list.map((u) => {
-    const d = el("div", "usage px-2 py-1.5 text-xs");
-    d.append(el("span", "font-medium text-foreground", u.name));
-    if (u.plan) d.append(el("span", "ml-1.5 text-subtle-foreground", u.plan));
-    if (u.error) d.append(el("div", "err mt-1 break-words", u.error));
-    for (const w of u.windows || []) {
-      const row = el("div", "win mt-1 text-muted-foreground"), p = w.used_pct;
-      row.append(el("span", "", w.label));
-      row.append(el("span", "pct tabular-nums" + (p >= 90 ? " bad" : p >= 70 ? " warn" : ""), p >= 0 ? Math.round(p) + "%" : ""));
-      const rest = [];
-      if (w.limit > 0) rest.push(amount(w.used || 0, w.unit === "$" ? "$" : "") + "/" + amount(w.limit, w.unit));
-      else if (w.used > 0 || p < 0) rest.push(amount(w.used || 0, w.unit));
-      if (w.resets > 0) rest.push("resets " + resetsIn(w.resets));
-      row.append(el("span", "", rest.join("   ")));
-      d.append(row);
+const limits = { open: false, data: null, tab: "", gen: 0 };
+
+function showLimits(open) {
+  limits.open = open;
+  $("limits").hidden = !open;
+  $("usage").setAttribute("aria-expanded", String(open));
+  $("usage").classList.toggle("bg-sidebar-accent", open);
+  if (!open) return;
+  if (mobile.matches) drawer(true);
+  else if ($("side").dataset.collapsible) collapse(false);
+  renderLimits();
+  loadLimits();
+}
+
+async function loadLimits() {
+  const gen = ++limits.gen;
+  limits.loading = true;
+  renderLimits();
+  try {
+    const u = (await rpc.call("usage")) || [];
+    if (gen !== limits.gen) return;
+    limits.data = u;
+  } catch (e) {
+    if (gen !== limits.gen) return;
+    notify(e.message, true);
+  }
+  limits.loading = false;
+  renderLimits();
+}
+
+function renderLimits() {
+  const box = $("limits"), list = limits.data || [];
+  if (!list.some((u) => u.provider === limits.tab)) limits.tab = "";
+  const head = el("div", "flex h-9 min-w-0 shrink-0 items-center gap-1 border-b border-sidebar-border px-1.5");
+  const tabs = el("div", "flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto");
+  const tab = (id, title) => {
+    const on = id === limits.tab;
+    const b = el("button", "relative flex h-6 shrink-0 cursor-pointer items-center justify-center rounded-md " + (id ? "w-7 " : "px-2 ") + (on ? "bg-sidebar-accent text-sidebar-foreground" : "text-muted-foreground hover:text-sidebar-foreground"));
+    b.title = title;
+    b.append(id ? logo(id, "size-3.5") : el("span", "text-2xs font-medium", "All"));
+    b.onclick = () => {
+      limits.tab = id;
+      renderLimits();
+    };
+    tabs.append(b);
+  };
+  tab("", "All");
+  for (const u of list) tab(u.provider, u.name);
+  const act = "flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground";
+  const reload = el("button", act);
+  reload.setAttribute("aria-label", "Reload usage");
+  reload.append(icon("refresh", "icon14" + (limits.loading ? " spin-fast" : "")));
+  reload.onclick = loadLimits;
+  const close = el("button", act);
+  close.setAttribute("aria-label", "Close usage");
+  close.append(icon("chevdown"));
+  close.onclick = () => showLimits(false);
+  head.append(tabs, reload, close);
+
+  const body = el("div", "min-h-0 overflow-y-auto p-2.5");
+  const note = (text, cls) => body.append(el("p", "text-2xs text-subtle-foreground" + (cls || ""), text));
+  if (!limits.data) note(limits.loading ? "fetching" : "unavailable", limits.loading ? " shimmer" : "");
+  else if (!list.length) note("no subscription signed in");
+  else {
+    body.append(el("p", "mb-2 text-2xs font-medium text-subtle-foreground", "Quota used"));
+    const grid = el("div", "limits-grid");
+    const num = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(2));
+    const amount = (v, unit) => (unit === "$" ? "$" + num(v) : num(v) + (unit ? " " + unit : ""));
+    for (const u of list) {
+      if (limits.tab && u.provider !== limits.tab) continue;
+      const sec = el("section", "usage limits-section border-t border-sidebar-border");
+      const h = el("div", "limits-full flex h-5 min-w-0 items-center gap-1.5");
+      h.append(logo(u.provider, "size-3 shrink-0"), el("h3", "min-w-0 flex-1 truncate text-2xs font-medium text-sidebar-foreground", u.name));
+      if (u.plan) h.append(el("span", "shrink-0 rounded-sm bg-sidebar-border/60 px-1 py-0.5 text-2xs leading-none text-subtle-foreground", u.plan));
+      sec.append(h);
+      if (u.error) sec.append(el("div", "err limits-full text-2xs break-words", u.error));
+      for (const w of u.windows || []) {
+        const p = w.used_pct;
+        let detail = "";
+        if (w.limit > 0) detail = amount(w.used || 0, w.unit === "$" ? "$" : "") + " / " + amount(w.limit, w.unit);
+        else if (p < 0) detail = amount(w.used || 0, w.unit);
+        const reset = w.resets > 0 ? resetsIn(w.resets) : "";
+        const row = el("div", "win limits-row text-2xs");
+        row.title = [w.label, detail, reset && "resets in " + reset].filter(Boolean).join(", ");
+        row.append(el("span", "max-w-20 truncate text-subtle-foreground", w.label));
+        if (p >= 0) {
+          const bar = el("span", "h-1 min-w-0 overflow-hidden rounded-full bg-sidebar-border"), fill = el("span", "fill block h-full rounded-full bg-primary" + (p >= 90 ? " bad" : p >= 70 ? " warn" : ""));
+          fill.style.width = Math.max(2, Math.min(100, p)) + "%";
+          bar.append(fill);
+          row.append(bar, el("span", "text-right tabular-nums text-sidebar-foreground", Math.round(p) + "%"));
+        } else {
+          row.append(el("span", "limits-wide min-w-0 truncate text-right tabular-nums text-sidebar-foreground", detail));
+        }
+        row.append(el("span", "text-right tabular-nums text-subtle-foreground", reset));
+        sec.append(row);
+      }
+      grid.append(sec);
     }
-    return d;
-  });
+    body.append(grid);
+  }
+  box.replaceChildren(head, body);
 }
 
 function sessionItems() {
@@ -1139,7 +1323,7 @@ async function run(name, arg) {
           hint: p.has && !p.stored && p.env && p.env.length ? "$" + p.env[0] : "",
         });
         const api = ps.filter((p) => !p.account).map(row), acc = ps.filter((p) => p.account).map(row);
-        openMenu("login", name, [{ header: true, label: "API" }, ...api, { header: true, label: "ACCOUNT" }, ...acc]);
+        openMenu("login", name, [{ header: true, label: "API" }, ...api, { header: true, label: "Account" }, ...acc]);
         return;
       }
       case "/model":
@@ -1160,15 +1344,9 @@ async function run(name, arg) {
         keep();
         openMenu("sessions", name, sessionItems(), state.sid);
         return;
-      case "/usage": {
-        keep();
-        openMenu("usage", name, []);
-        const u = (await rpc.call("usage")) || [];
-        if (mine !== request || !state.menu || state.menu.kind !== "usage") return;
-        state.menu.usage = u;
-        renderPanel();
-        return;
-      }
+      case "/usage":
+        closeMenu();
+        return showLimits(true);
       case "/compact":
         closeMenu();
         if (state.sid && !state.running) submit(compactAsk);
@@ -1251,6 +1429,7 @@ async function submitStage() {
     try {
       await rpc.call("auth.set", { provider: mn.target.id, key });
       notify(mn.target.label + " key saved");
+      loadNames();
     } catch (e) {
       notify(e.message, true);
     }
@@ -1291,7 +1470,7 @@ function escape() {
 function move(d) {
   const mn = state.menu;
   if (mn) {
-    if (mn.kind === "usage" || mn.stage) return false;
+    if (mn.stage) return false;
     const n = visible().filter(selectable).length;
     if (n) mn.cur = (mn.cur + d + n) % n;
   } else {
@@ -1308,7 +1487,6 @@ function enter() {
   if (mn) {
     if (mn.stage === "oauth") return;
     if (mn.stage) return submitStage();
-    if (mn.kind === "usage") return closeMenu();
     const it = visible().filter(selectable)[mn.cur];
     if (it) choose(it);
     return;
@@ -1400,36 +1578,72 @@ function notify(text, bad) {
 }
 
 const mobile = matchMedia("(max-width: 767px)");
+
+async function openPhone() {
+  if (pop.kind === "phone") return pop.close();
+  pop.open("phone", $("phone"), "p-3 w-64", "above");
+  const show = (st) => {
+    if (pop.kind !== "phone") return;
+    const btn = (label, on) => {
+      const b = el("button", "mt-3 flex h-8 w-full cursor-pointer items-center justify-center rounded-md border border-border text-xs text-foreground hover:bg-state-hover", label);
+      b.onclick = () => {
+        b.disabled = true;
+        rpc.call("phone.set", { on }).then(show, (e) => {
+          b.disabled = false;
+          notify(e.message, true);
+        });
+      };
+      return b;
+    };
+    const parts = [el("div", "text-xs font-medium text-muted-foreground", "Phone")];
+    if (st.on && st.qr) {
+      const img = el("img", "qr mt-3");
+      img.alt = "Pairing code";
+      img.src = st.qr;
+      parts.push(img, el("p", "mt-3 text-xs text-muted-foreground", "Scan it in the afk app, on the same network."), btn("Turn off", false));
+    } else {
+      if (st.error) parts.push(el("p", "mt-2 text-xs err-text break-words", st.error));
+      parts.push(el("p", "mt-2 text-xs text-muted-foreground", "Opens port 7718 on your network. Whoever scans the code can run commands on this computer."), btn("Turn on", true));
+    }
+    pop.box.replaceChildren(...parts);
+    pop.position();
+  };
+  try {
+    show(await rpc.call("phone.get"));
+  } catch (e) {
+    pop.close();
+    notify(e.message, true);
+  }
+}
 function drawer(open) {
   if (open) $("main").dataset.sidebarShelf = "open";
   else delete $("main").dataset.sidebarShelf;
   $("shell").classList.toggle("drawer", open);
 }
 
-$("toggle").onclick = () => {
-  if (mobile.matches) return drawer(!$("main").dataset.sidebarShelf);
-  const side = $("side");
-  side.dataset.collapsible = side.dataset.collapsible ? "" : "rail";
-  $("shell").classList.toggle("collapsed", !!side.dataset.collapsible);
-};
+function collapse(on) {
+  $("side").dataset.collapsible = on ? "offcanvas" : "";
+  $("shell").classList.toggle("collapsed", on);
+}
+$("toggle").onclick = () => (mobile.matches ? drawer(false) : collapse(true));
+$("show").onclick = () => (mobile.matches ? drawer(true) : collapse(false));
 $("main").addEventListener("pointerdown", (ev) => {
   if (!$("main").dataset.sidebarShelf) return;
   ev.preventDefault();
   ev.stopPropagation();
   drawer(false);
 }, true);
-$("new").onclick = $("home").onclick = () => {
+$("new").onclick = () => {
   drawer(false);
   newSession();
 };
-$("search").onclick = () => {
-  drawer(false);
-  run("/sessions");
-};
-$("usage").onclick = () => {
-  drawer(false);
-  run("/usage");
-};
+$("usage").onclick = () => showLimits(!limits.open);
+$("phone").onclick = openPhone;
+if (window.afkAndroid) {
+  $("phone").hidden = true;
+  $("rescan").hidden = false;
+  $("rescan").onclick = () => window.afkAndroid.scan();
+}
 $("settings").onclick = openSettings;
 $("model").onclick = openPicker;
 $("ring").onclick = () => {

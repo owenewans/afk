@@ -15,50 +15,31 @@
 <div id="root">
 <div id="shell" class="group/sidebar-wrapper flex h-full min-h-0 w-full max-md:overflow-clip">
   <div id="side" class="group peer text-sidebar-foreground" data-state="expanded" data-collapsible="" data-variant="sidebar" data-side="left">
-    <div class="relative hidden h-full w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear md:block group-data-[collapsible=rail]:w-(--sidebar-rail-width)"></div>
-    <div data-sidebar="panel" class="fixed inset-y-0 z-10 flex h-(--bb-shell-height) w-(--sidebar-width) select-none flex-col bg-sidebar text-sidebar-foreground [transition:left_200ms_linear,right_200ms_linear,width_200ms_linear,visibility_0s_linear_0s] left-0 group-data-[collapsible=rail]:w-(--sidebar-rail-width) border-border-seam group-data-[side=left]:border-r">
-      <div class="flex h-full w-full flex-col bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
-        <div class="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]">
-          <nav class="relative z-10 flex shrink-0 flex-col w-[calc(var(--bb-sidebar-control-size)_+_2_*_var(--bb-sidebar-rail-padding))] -mt-[env(safe-area-inset-top)] bg-surface-recessed pt-[env(safe-area-inset-top)]">
-            <div class="h-(--bb-app-chrome-row-height) shrink-0"></div>
-            <div class="flex min-h-0 flex-1 flex-col pt-1">
-              <div class="flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 py-0.5">
-                <button id="home" class="rail-btn inline-flex cursor-pointer items-center justify-center text-sm font-medium transition-colors duration-150 hover:duration-0 relative size-(--bb-sidebar-control-size) shrink-0 rounded-md p-0 text-muted-foreground hover:bg-state-hover hover:text-sidebar-foreground aria-[current=page]:bg-state-active aria-[current=page]:text-sidebar-foreground" aria-label="Home" data-icon="home"></button>
-                <button id="search" class="rail-btn inline-flex cursor-pointer items-center justify-center text-sm font-medium transition-colors duration-150 hover:duration-0 relative size-(--bb-sidebar-control-size) shrink-0 rounded-md p-0 text-muted-foreground hover:bg-state-hover hover:text-sidebar-foreground" aria-label="Search sessions" data-icon="search"></button>
-              </div>
-            </div>
-          </nav>
-          <div class="relative min-w-0 flex-1 [transition:visibility_0s_linear_0s] group-data-[collapsible=rail]:invisible [clip-path:inset(0_-6px_0_0)] col-start-2 row-start-1">
-            <div class="flex absolute inset-y-0 right-0 side-inner">
-              <div class="flex min-h-0 min-w-0 flex-1 flex-col">
-                <div class="flex h-(--bb-app-chrome-row-height) items-center shrink-0 justify-end gap-1 px-2">
-                  <button id="new" class="whitespace-nowrap duration-150 hover:duration-0 px-3 flex items-center gap-2 rounded-md pr-0 text-sm transition-none pl-2 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground h-[var(--bb-sidebar-row-height)] min-w-0 cursor-pointer justify-start overflow-hidden font-normal w-auto flex-1"><span class="icon16" data-icon="new"></span><span class="min-w-0 flex-1 truncate text-left">New session</span></button>
-                </div>
-                <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-auto bg-sidebar [scrollbar-gutter:stable] px-2" style="--bb-sidebar-scrollbar-lane: 10px;">
-                  <div>
-                    <div class="flex shrink-0 items-center px-1 h-7 text-xs font-normal leading-5 text-muted-foreground pl-2">Sessions</div>
-                    <div id="sessions" class="mt-1 relative space-y-0.5"></div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="col-start-1 row-start-2 flex shrink-0 items-center justify-center w-[calc(var(--bb-sidebar-control-size)_+_2_*_var(--bb-sidebar-rail-padding))] bg-surface-recessed -mb-[env(safe-area-inset-bottom)] pt-2 pb-[calc(var(--bb-frame-footer-inset)_+_env(safe-area-inset-bottom))]">
-            <button id="settings" class="rail-btn inline-flex cursor-pointer items-center justify-center text-sm font-medium transition-colors duration-150 hover:duration-0 relative size-[28px] shrink-0 rounded-md p-0 text-muted-foreground hover:bg-state-hover hover:text-sidebar-foreground" aria-label="Settings" data-icon="settings"></button>
-          </div>
-          <div class="relative min-w-0 flex-1 [transition:visibility_0s_linear_0s] group-data-[collapsible=rail]:invisible [clip-path:inset(0_-6px_0_0)] col-start-2 row-start-2">
-            <div class="flex relative h-full items-center gap-0.5 p-2 pb-(--bb-frame-footer-inset)">
-              <button id="usage" class="flex cursor-pointer items-center rounded-md text-sm outline-none hover:bg-sidebar-accent h-8 w-8 justify-center p-0 text-muted-foreground hover:text-sidebar-foreground" aria-label="Usage" data-icon="usage"></button>
-            </div>
-          </div>
+    <div class="relative hidden h-full w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear md:block"></div>
+    <div data-sidebar="panel" class="fixed inset-y-0 left-0 z-10 flex h-(--bb-shell-height) w-(--sidebar-width) select-none flex-col bg-sidebar text-sidebar-foreground border-border-seam group-data-[side=left]:border-r">
+      <div class="flex h-full min-h-0 w-full flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
+        <div class="flex h-(--bb-app-chrome-row-height) shrink-0 items-center gap-1 px-2">
+          <button id="new" class="flex h-8 min-w-0 flex-1 cursor-pointer items-center justify-start gap-2 overflow-hidden whitespace-nowrap rounded-md px-2 text-sm font-normal text-sidebar-foreground duration-150 hover:duration-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"><span class="icon icon16" data-icon="new"></span><span class="min-w-0 flex-1 truncate text-left">New session</span></button>
+          <button id="toggle" class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md p-0 text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-foreground" aria-label="Hide sidebar" data-icon="toggle"></button>
+        </div>
+        <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2">
+          <div class="flex h-7 shrink-0 items-center px-2 text-xs font-normal leading-5 text-muted-foreground">Sessions</div>
+          <div id="sessions" class="mt-1 relative space-y-0.5"></div>
+        </div>
+        <section id="limits" hidden aria-label="Usage" class="mx-2 flex min-h-0 max-h-[50dvh] flex-col overflow-hidden rounded-lg border border-sidebar-border bg-sidebar-accent/50"></section>
+        <div class="flex shrink-0 items-center gap-1 p-2">
+          <button id="settings" class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md p-0 text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-foreground" aria-label="Settings" data-icon="settings"></button>
+          <button id="usage" class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md p-0 text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-foreground" aria-label="Usage" aria-expanded="false" data-icon="usage"></button>
+          <button id="phone" class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md p-0 text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-foreground" aria-label="Phone" data-icon="phone"></button>
         </div>
       </div>
     </div>
   </div>
   <main id="main" data-sidebar="inset" class="relative flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background max-md:z-30 max-md:[transition:translate_220ms_cubic-bezier(0.32,0.72,0,1)] data-[sidebar-shelf=open]:translate-x-(--sidebar-width-mobile)">
-    <header class="h-(--bb-app-chrome-row-height) border-b border-border-seam-vertical/60 bg-surface-scrim relative shrink-0 select-none px-4">
+    <header class="h-(--bb-app-chrome-row-height) border-b border-border-seam-vertical/60 bg-surface-scrim relative shrink-0 select-none px-3">
       <div class="flex h-(--bb-app-chrome-row-height) items-center relative z-10 gap-1 md:gap-2">
-        <div class="flex min-w-0 flex-1 items-center">
+        <button id="show" class="size-8 shrink-0 cursor-pointer items-center justify-center rounded-md p-0 text-muted-foreground hover:bg-state-hover hover:text-foreground" aria-label="Show sidebar" data-icon="toggle"></button>
+        <div class="flex min-w-0 flex-1 items-center pl-1">
           <div class="pointer-events-auto flex min-w-0 max-w-full items-center gap-2">
             <p class="relative min-w-0 text-sm font-normal transition-colors"><span class="bb-thread-title"><span id="title" class="truncate whitespace-pre"></span></span></p>
             <button id="actions" class="inline-flex cursor-pointer items-center justify-center text-sm font-medium transition-colors duration-150 hover:duration-0 hover:bg-state-hover hover:text-foreground select-none h-[28px] w-[28px] rounded-md p-0" aria-label="Session actions"><span class="icon16" data-icon="dots"></span></button>
@@ -96,15 +77,15 @@
       </div>
     </div>
   </main>
-  <div class="fixed top-[env(safe-area-inset-top)] left-[env(safe-area-inset-left)] flex h-(--bb-app-chrome-row-height) items-center pl-[calc(var(--bb-sidebar-rail-padding)-2px)]" style="z-index: 44;">
-    <button id="toggle" class="inline-flex cursor-pointer items-center justify-center text-sm font-medium transition-colors duration-150 hover:duration-0 hover:bg-state-hover hover:text-foreground h-[28px] w-[28px] rounded-md p-0 select-none" aria-label="Toggle sidebar" data-icon="toggle"></button>
-  </div>
 </div>
 </div>
 <div id="pop" hidden></div>
 <div id="offline" hidden class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-background text-sm text-muted-foreground">
   <span>No connection</span>
-  <button id="reconnect" class="inline-flex cursor-pointer items-center justify-center rounded-md border border-border h-8 px-3 text-xs text-foreground hover:bg-state-hover">Reconnect</button>
+  <div class="flex gap-2">
+    <button id="reconnect" class="inline-flex cursor-pointer items-center justify-center rounded-md border border-border h-8 px-3 text-xs text-foreground hover:bg-state-hover">Reconnect</button>
+    <button id="rescan" hidden class="inline-flex cursor-pointer items-center justify-center rounded-md border border-border h-8 px-3 text-xs text-foreground hover:bg-state-hover">Scan code</button>
+  </div>
 </div>
 <div id="toasts"></div>
 </body>
