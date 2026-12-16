@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"sort"
 	"sync"
 
@@ -221,6 +222,18 @@ func (e Entry) pick(have func(string) bool) (Endpoint, bool) {
 		}
 	}
 	return Endpoint{}, false
+}
+
+var oldGemini = regexp.MustCompile(`^gemini-([123][.-]|robotics)`)
+
+// Outdated reports whether a model is superseded and should not be offered.
+// It still resolves, so a session that already uses it keeps working.
+func Outdated(provider, model string) bool {
+	switch provider {
+	case "google", "google-vertex":
+		return oldGemini.MatchString(model)
+	}
+	return false
 }
 
 // Usable lists the models of a provider that afk can actually call.

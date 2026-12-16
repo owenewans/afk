@@ -121,3 +121,17 @@ func TestCodexAccountModelsResolve(t *testing.T) {
 		t.Fatal("codex must be an account provider")
 	}
 }
+
+func TestOutdated(t *testing.T) {
+	for id, want := range map[string]bool{
+		"gemini-2.5-pro": true, "gemini-3-flash-preview": true, "gemini-3.8-flash": true,
+		"gemini-4-neon": false, "gemini-flash-latest": false, "gemma-4-31b-it": false,
+	} {
+		if got := Outdated("google", id); got != want {
+			t.Errorf("Outdated(google, %s) = %v", id, got)
+		}
+	}
+	if Outdated("openrouter", "gemini-2.5-pro") {
+		t.Error("other providers are left alone")
+	}
+}
