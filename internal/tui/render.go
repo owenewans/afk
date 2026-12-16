@@ -23,9 +23,8 @@ func (m Model) View() tea.View {
 	}
 
 	rule := m.st.accent.Render(strings.Repeat("─", m.w))
-	head := m.header() // pinned: the logo stays on top however far you scroll
 	n := m.chatHeight()
-	rows := append(head, viewWindow(m.chatLines(n+m.off), n, m.off)...)
+	rows := viewWindow(m.chatLines(n+m.off), n, m.off)
 	rows = append(rows, "", m.meterLine())
 	rows = append(rows, m.panelView()...)
 	rows = append(rows, rule, m.inputView(), rule, m.footerLine())
@@ -37,25 +36,23 @@ func (m Model) View() tea.View {
 	return v
 }
 
-// chatHeight is how many chat lines fit between the logo and the meter:
-// the rest is gap, meter, panel, rule, input, rule and footer.
+// chatHeight is how many chat lines fit above the meter: the rest is gap,
+// meter, panel, rule, input, rule and footer.
 func (m Model) chatHeight() int {
-	area := max(1, m.h-(1+1+len(m.panelView())+1+lipgloss.Height(m.inputView())+1+1))
-	return max(1, area-len(m.header()))
+	return max(1, m.h-(1+1+len(m.panelView())+1+lipgloss.Height(m.inputView())+1+1))
 }
 
 // connView is the centred "no connection" screen. At first launch it is
 // always shown; reconnecting (or auto-attach, see Config) leads to the chat.
 func (m Model) connView() tea.View {
 	st := m.st
-	logo := strings.Join(m.logoLines(m.spin, true), "\n")
 
 	action := lipgloss.NewStyle().Bold(true).Padding(0, 3).
 		Foreground(lipgloss.Color("#0a0a0a")).Background(lipgloss.Color(m.th.Accent)).Render("Reconnect")
 	if m.conn == connecting {
 		action = m.shimmer("Connecting")
 	}
-	block := lipgloss.JoinVertical(lipgloss.Center, logo, "", st.bold.Render("No connection"), "", action)
+	block := lipgloss.JoinVertical(lipgloss.Center, st.bold.Render("No connection"), "", action)
 
 	v := tea.NewView(lipgloss.Place(m.w, m.h, lipgloss.Center, lipgloss.Center, block))
 	v.AltScreen = true
@@ -219,14 +216,6 @@ func styleAll(lines []string, s lipgloss.Style) []string {
 		out[i] = s.Render(l)
 	}
 	return out
-}
-
-func (m Model) header() []string {
-	var out []string
-	for _, l := range m.logoLines(m.spin, m.running) {
-		out = append(out, " "+l)
-	}
-	return append(out, "")
 }
 
 // chatLines renders the chat from the newest item back until it has need
