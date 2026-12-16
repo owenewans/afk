@@ -21,6 +21,8 @@ go tool mage -d build
 ./bin/afk -p "fix the failing test"
 ```
 
+android: [afk.apk](https://github.com/owenewans/afk/releases/latest/download/afk.apk)
+
 see [man](man) for more
 
 ## license
