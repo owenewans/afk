@@ -466,8 +466,7 @@ const mdClasses = {
   ordered_list_open: "mb-2 list-decimal pl-5",
   list_item_open: "mb-1",
   link_open: "break-words [overflow-wrap:anywhere] underline underline-offset-2",
-  heading_open: "mb-2 mt-3 text-sm font-semibold first:mt-0",
-  blockquote_open: "my-1 border-l-2 border-border pl-3 text-muted-foreground",
+  blockquote_open: "my-2 border-l-2 pl-3 text-muted-foreground",
   th_open: "border border-border px-2 py-1 text-left font-medium",
   td_open: "border border-border px-2 py-1",
   table_open: "border border-border",
@@ -703,6 +702,12 @@ async function upload(file) {
   }
 }
 
+$("input").addEventListener("paste", (ev) => {
+  const files = [...ev.clipboardData.files];
+  if (!files.length) return;
+  ev.preventDefault();
+  for (const file of files) upload(file);
+});
 $("attach").onclick = () => $("picker").click();
 $("picker").onchange = () => {
   for (const file of $("picker").files) upload(file);
@@ -734,7 +739,7 @@ function buildItem(it) {
     draw();
   };
   const f = fold();
-  f.firstChild.firstChild.className += " kids px-2 pb-1 pt-0.5 flex min-w-0 flex-col";
+  f.firstChild.firstChild.className += " kids relative my-1 pl-3 pr-2 flex min-w-0 flex-col gap-2";
   e.append(head, f);
   return e;
 }
@@ -749,7 +754,7 @@ function fold() {
 
 function workRow(k, ic, verb, rest, body) {
   const e = el("div", "rounded-md text-muted-foreground w-full kid");
-  const head = el("button", "items-center gap-1 overflow-hidden text-left text-sm text-muted-foreground transition-colors duration-150 hover:duration-0 hover:text-foreground group/toggle cursor-pointer px-0 flex w-full max-w-full justify-start py-0 leading-5");
+  const head = el("button", "items-center gap-1 overflow-hidden text-left text-sm text-muted-foreground transition-colors duration-150 hover:duration-0 hover:text-foreground group/toggle cursor-pointer px-2 flex w-full max-w-full justify-start py-0 leading-5");
   const line = el("span", "inline-flex min-w-0 items-center gap-1.5 kid-line");
   line.append(icon(ic, "icon14 shrink-0"));
   line.append(el("span", "shrink-0 whitespace-pre" + (k.kind === "bash" && k.out === null ? " shimmer" : ""), verb));
@@ -777,9 +782,14 @@ function fillWork(e, it, live) {
   e.dataset.filled = "1";
   const kids = e.querySelector(".kids");
   kids.replaceChildren(...it.kids.map((k) => {
-    if (k.kind === "narr") return el("div", "narr py-1 text-sm leading-relaxed text-foreground whitespace-pre-wrap break-words", k.text);
-    if (k.kind === "think") return workRow(k, "brain", "Thought", k.text.trim().split("\n")[0], el("div", "py-1 pl-5 text-sm leading-relaxed whitespace-pre-wrap break-words", k.text));
-    const body = el("div", "mt-1 rounded-md border border-border bg-surface-recessed px-3 py-2 font-mono text-xs whitespace-pre-wrap break-words");
+    if (k.kind === "narr") {
+      const e = el("div", "narr md px-2 max-w-none break-words text-sm leading-relaxed text-foreground");
+      e.innerHTML = md.render(k.text);
+      hydrate(e);
+      return e;
+    }
+    if (k.kind === "think") return workRow(k, "brain", "Thought", k.text.trim().split("\n")[0], el("div", "think text-sm leading-relaxed text-muted-foreground whitespace-pre-wrap break-words", k.text));
+    const body = el("div", "mt-1 mx-2 rounded-md border border-border bg-surface-recessed px-3 py-2 font-mono text-xs whitespace-pre-wrap break-words");
     body.append(el("div", "cmd text-foreground", k.text));
     if (k.out) body.append(el("div", "out mt-2", k.out));
     return workRow(k, "terminal", k.out === null ? "Running" : "Ran", k.text.replace(/\s+/g, " "), body);

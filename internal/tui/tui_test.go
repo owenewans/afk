@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
@@ -645,5 +646,24 @@ func TestWheelScrollsTheChatAndStopsAtTheTop(t *testing.T) {
 	}
 	if m.off != 0 || !strings.Contains(ansi.Strip(m.View().Content), "line 29") {
 		t.Fatalf("off = %d", m.off)
+	}
+}
+
+func TestPastedPictureGoesWithTheMessage(t *testing.T) {
+	m := Model{ta: textarea.New()}
+	m.ta.Focus()
+	m.ta.SetWidth(60)
+	for _, p := range []string{"/f/one/image.png", "/f/two/image.png"} {
+		next, _ := m.Update(pastedMsg{p})
+		m = next.(Model)
+	}
+	if got := m.ta.Value(); got != "[image 1] [image 2] " {
+		t.Fatalf("input is %q", got)
+	}
+	if got := pictureType([]string{"text/html", "image/jpeg", "image/png"}); got != "image/png" {
+		t.Fatalf("picked %q", got)
+	}
+	if got := pictureType([]string{"text/plain"}); got != "" {
+		t.Fatalf("text offered as %q", got)
 	}
 }

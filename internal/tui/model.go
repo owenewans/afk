@@ -123,6 +123,8 @@ type Model struct {
 	w, h int
 	ta   textarea.Model
 
+	pasted []string // uploaded pictures; [image n] in the text is pasted[n-1]
+
 	items  []item
 	expand bool // show what the agent does instead of just "working"
 	reveal int  // work lines shown per turn: grows to revealAll when expanding, shrinks to 0
@@ -241,7 +243,7 @@ func fire(cl *rpc.Client, method string, params any) tea.Cmd {
 	}
 }
 
-func (m Model) sendCmd(text string) tea.Cmd {
+func (m Model) sendCmd(text string, files ...string) tea.Cmd {
 	cl, sid, pick, think := m.cl, m.sid, m.pick, m.cfg.Thinking
 	if pick.model == "" { // nothing chosen in this run: use the remembered model
 		pick.provider, pick.model, _ = strings.Cut(m.cfg.Model, "/")
@@ -268,7 +270,7 @@ func (m Model) sendCmd(text string) tea.Cmd {
 				}
 			}
 		}
-		out.err = cl.Call(ctx, proto.MSend, proto.SendParams{ID: id, Text: text}, nil)
+		out.err = cl.Call(ctx, proto.MSend, proto.SendParams{ID: id, Text: text, Files: files}, nil)
 		return out
 	}
 }
@@ -438,6 +440,12 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 
 	case noteMsg:
 		m.notify(msg.text, msg.isErr)
+		return m, nil
+
+	case pastedMsg:
+		m.pasted = append(m.pasted, msg.path)
+		m.ta.InsertString(imageTag(len(m.pasted)) + " ")
+		m.fitInput()
 		return m, nil
 
 	case tea.KeyPressMsg:
@@ -633,6 +641,7 @@ func (m Model) onKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	case "ctrl+c":
 		if m.ta.Value() != "" {
 			m.ta.Reset()
+			m.pasted = nil
 			m.fitInput()
 			if m.scr == scMenu {
 				return m.closeMenu()
@@ -683,6 +692,8 @@ func (m Model) onKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		m.ta.InsertString("\n")
 		m.fitInput()
 		return m, nil
+	case "ctrl+v":
+		return m, pasteCmd(m.cl)
 	case "tab":
 		return m.toggleExpand(), nil
 	case "esc":
@@ -732,7 +743,14 @@ func (m Model) paletteMatches() []command {
 
 func (m Model) submit(text string) (Model, tea.Cmd) {
 	m.off = 0
-	return m, m.sendCmd(text)
+	var files []string
+	for i, path := range m.pasted {
+		if strings.Contains(text, imageTag(i+1)) {
+			files = append(files, path)
+		}
+	}
+	m.pasted = nil
+	return m, m.sendCmd(text, files...)
 }
 
 // runCommand runs a slash command. A command with a list keeps "/name " in the
