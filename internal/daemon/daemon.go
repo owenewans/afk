@@ -252,19 +252,18 @@ func (d *Daemon) setName(id string, l *live, name, icon string) {
 // ---- RPC ---------------------------------------------------------------------
 
 type attachment struct {
-	mu     sync.Mutex
-	id     string
-	unsub  func()
-	closed bool
+	mu    sync.Mutex
+	gen   int // counts subscriptions, so an old one can tell it was replaced
+	unsub func()
 }
 
 func (a *attachment) stop() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.unsub != nil {
-		a.closed = true
+		a.gen++
 		a.unsub()
-		a.unsub, a.id = nil, ""
+		a.unsub = nil
 	}
 }
 
@@ -340,14 +339,16 @@ func (d *Daemon) Handle(p *rpc.Peer, method string, raw json.RawMessage) (any, e
 		att.stop()
 		ch, unsub := l.s.Subscribe()
 		att.mu.Lock()
-		att.id, att.unsub, att.closed = a.ID, unsub, false
+		att.gen++
+		gen := att.gen
+		att.unsub = unsub
 		att.mu.Unlock()
 		go func() {
 			for ev := range ch {
 				p.Notify(proto.NEvent, proto.EventNote{Session: a.ID, Event: ev})
 			}
 			att.mu.Lock()
-			dropped := !att.closed
+			dropped := att.gen == gen
 			att.mu.Unlock()
 			if dropped { // we were too slow; the client must reload the session
 				p.Notify(proto.NEvent, proto.EventNote{Session: a.ID, Event: agent.Event{Type: "resync"}})
@@ -519,6 +520,9 @@ func (d *Daemon) modelsWithAuth() []proto.ProviderModels {
 		}
 		pm := proto.ProviderModels{ID: p.ID, Name: p.Name}
 		for _, e := range d.Cat.Usable(p.ID, d.haveDriver) {
+			if catalog.Outdated(p.ID, e.ID) {
+				continue
+			}
 			pm.Models = append(pm.Models, proto.ModelInfo{ID: e.ID, Name: e.Name, Window: e.Window, Reasoning: e.Reasoning, Efforts: e.Efforts, Price: e.Price})
 		}
 		if len(pm.Models) > 0 {

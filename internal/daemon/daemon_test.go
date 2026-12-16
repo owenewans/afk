@@ -255,3 +255,29 @@ func TestParseName(t *testing.T) {
 }
 
 var _ = agent.Event{}
+
+func TestSwitchingSessionsFastSendsNoResync(t *testing.T) {
+	e := setup(t)
+	a := call[proto.SessionInfo](t, e.client, proto.MSessionNew, proto.NewParams{Workdir: t.TempDir()})
+	b := call[proto.SessionInfo](t, e.client, proto.MSessionNew, proto.NewParams{Workdir: t.TempDir()})
+	for i := 0; i < 400; i++ {
+		id := a.ID
+		if i%3 == 1 {
+			id = b.ID
+		}
+		call[proto.AttachResult](t, e.client, proto.MSessionAttach, proto.IDParams{ID: id})
+	}
+	quiet := time.After(500 * time.Millisecond)
+	for {
+		select {
+		case m := <-e.client.Notifications():
+			var n proto.EventNote
+			json.Unmarshal(m.Params, &n)
+			if m.Method == proto.NEvent && n.Event.Type == "resync" {
+				t.Fatal("a session that was merely switched away from must not ask for a resync")
+			}
+		case <-quiet:
+			return
+		}
+	}
+}
