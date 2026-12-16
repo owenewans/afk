@@ -78,6 +78,10 @@ func run() error {
 		}, log.Printf)
 	}
 
+	if err := d.Phone.Resume(); err != nil {
+		log.Printf("phone: %v", err)
+	}
+
 	log.Printf("afkd listening on %s", paths.Socket())
 	return rpc.Serve(l, d.Handle, d.OnClose)
 }

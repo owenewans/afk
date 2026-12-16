@@ -29,6 +29,8 @@ const (
 	MConfigSet     = "config.set"        // ConfigSetParams: remember theme, model or thinking
 	MOAuthStart    = "auth.oauth.start"  // begin a subscription sign-in
 	MOAuthCancel   = "auth.oauth.cancel" // abandon it
+	MPhoneGet      = "phone.get"         // phone.State: is pairing on, and its code
+	MPhoneSet      = "phone.set"         // PhoneSetParams: open or close the pairing port
 )
 
 // Notifications from the daemon
@@ -153,6 +155,10 @@ type UsageInfo struct {
 type ConfigSetParams struct {
 	Key   string `json:"key"`
 	Value string `json:"value"`
+}
+
+type PhoneSetParams struct {
+	On bool `json:"on"`
 }
 
 type AuthSetParams struct {

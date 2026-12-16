@@ -23,6 +23,7 @@ import (
 	"github.com/owenewans/afk/internal/llm"
 	"github.com/owenewans/afk/internal/notes"
 	"github.com/owenewans/afk/internal/oauth"
+	"github.com/owenewans/afk/internal/phone"
 	"github.com/owenewans/afk/internal/proto"
 	"github.com/owenewans/afk/internal/rpc"
 	"github.com/owenewans/afk/internal/usage"
@@ -54,6 +55,7 @@ type Daemon struct {
 	Store   *auth.Store
 	Drivers map[string]llm.Driver
 	Build   string // identifies the afkd binary, see client.BuildID
+	Phone   *phone.Server
 
 	mu    sync.Mutex
 	live  map[string]*live
@@ -63,7 +65,7 @@ type Daemon struct {
 }
 
 func New(p config.Paths, cfg config.Config, cat *catalog.Catalog, store *auth.Store, drivers map[string]llm.Driver) *Daemon {
-	return &Daemon{Paths: p, Cfg: cfg, Cat: cat, Store: store, Drivers: drivers, live: map[string]*live{}, peers: map[*rpc.Peer]bool{}}
+	return &Daemon{Phone: phone.New(p), Paths: p, Cfg: cfg, Cat: cat, Store: store, Drivers: drivers, live: map[string]*live{}, peers: map[*rpc.Peer]bool{}}
 }
 
 func (d *Daemon) haveDriver(api string) bool { _, ok := d.Drivers[api]; return ok }
@@ -316,6 +318,16 @@ func (d *Daemon) Handle(p *rpc.Peer, method string, raw json.RawMessage) (any, e
 			return nil, config.Set(d.Paths, a.Key, a.Value)
 		}
 		return nil, fmt.Errorf("cannot set %q", a.Key)
+
+	case proto.MPhoneGet:
+		return d.Phone.State(), nil
+
+	case proto.MPhoneSet:
+		a, err := decode[proto.PhoneSetParams](raw)
+		if err != nil {
+			return nil, err
+		}
+		return d.Phone.Set(a.On)
 
 	case proto.MSessionList:
 		return d.list(), nil

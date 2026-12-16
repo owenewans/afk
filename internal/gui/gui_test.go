@@ -1,4 +1,4 @@
-package gui
+package gui_test
 
 import (
 	"context"
@@ -16,6 +16,7 @@ import (
 	"github.com/owenewans/afk/internal/catalog"
 	"github.com/owenewans/afk/internal/config"
 	"github.com/owenewans/afk/internal/daemon"
+	"github.com/owenewans/afk/internal/gui"
 	"github.com/owenewans/afk/internal/llm"
 	"github.com/owenewans/afk/internal/rpc"
 )
@@ -40,7 +41,7 @@ func serve(t *testing.T) (config.Paths, *httptest.Server) {
 	}
 	go rpc.Serve(ln, d.Handle, d.OnClose)
 	t.Cleanup(func() { ln.Close() })
-	s := httptest.NewServer(Handler(p, "secret"))
+	s := httptest.NewServer(gui.Handler(p, "secret"))
 	t.Cleanup(s.Close)
 	return p, s
 }
@@ -113,11 +114,11 @@ func TestBridgeRefusesStrangers(t *testing.T) {
 
 func TestToken(t *testing.T) {
 	p := config.Paths{Home: t.TempDir()}
-	a, err := Token(p)
+	a, err := gui.Token(p)
 	if err != nil || len(a) != 48 {
 		t.Fatalf("%q %v", a, err)
 	}
-	if b, _ := Token(p); b != a {
+	if b, _ := gui.Token(p); b != a {
 		t.Fatal("the token must survive a restart")
 	}
 }

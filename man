@@ -28,13 +28,12 @@ commands
               webkit2gtk 4.1).
 
        web    the same client for a browser, on 127.0.0.1:7717. prints the
-              url with a token. it never listens on other addresses. from
-              android, either over usb
-                     adb reverse tcp:7717 tcp:7717
-              or from termux
-                     ssh -L 7717:127.0.0.1:7717 <user>@<pc>
-              then open the printed url on the phone; "add to home screen"
-              makes it an app.
+              url with a token. it never listens on other addresses.
+
+       phone  install afk.apk from the releases, press the phone icon in the
+              gui, turn it on and scan the code in the app. afkd then listens
+              on port 7718 with tls, the app pins the certificate from the
+              code. turning it off closes the port and revokes the code.
 
        -p     headless. tool commands go to stderr, the final answer to
               stdout. creates a session, or resumes --session.
@@ -67,6 +66,8 @@ files
               models.json     your own providers and models
               afkd.sock       daemon socket
               web-token       secret for afk web, mode 0600
+              phone-token     secret for the android app, while it is on
+              phone.pem       certificate for the android app
               afkd.log
               cache/          catalog cache
               sessions/<id>/  journal.jsonl, meta.json, out/
