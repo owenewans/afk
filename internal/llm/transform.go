@@ -59,7 +59,7 @@ func Transform(msgs []Message, target Model, maxID int) []Message {
 		switch m.Role {
 		case User:
 			flush()
-			out = append(out, m)
+			out = append(out, withFiles(m, target.Image))
 		case Assistant:
 			flush()
 			if m.Stop == StopError || m.Stop == StopAborted {

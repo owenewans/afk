@@ -172,7 +172,15 @@ func (d *OpenAICompletions) body(m Model, r Request) map[string]any {
 	for _, msg := range Transform(r.Messages, m, 40) {
 		switch msg.Role {
 		case User:
-			msgs = append(msgs, map[string]any{"role": "user", "content": msg.Text()})
+			var content any = msg.Text()
+			if pics := msg.Images(); len(pics) > 0 {
+				parts := []map[string]any{{"type": "text", "text": msg.Text()}}
+				for _, p := range pics {
+					parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]any{"url": p.dataURL()}})
+				}
+				content = parts
+			}
+			msgs = append(msgs, map[string]any{"role": "user", "content": content})
 		case Tool:
 			msgs = append(msgs, map[string]any{"role": "tool", "tool_call_id": msg.ToolCallID, "content": msg.Text()})
 		case Assistant:

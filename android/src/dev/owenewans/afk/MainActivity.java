@@ -2,6 +2,8 @@ package dev.owenewans.afk;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
@@ -19,6 +21,8 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.widget.ImageView;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -33,6 +37,7 @@ import android.widget.Toast;
 /** The whole app: afk's web client in a WebView, plus pairing. */
 public class MainActivity extends Activity {
     private static final int SCAN = 1;
+    private static final int PICK = 2;
     private static final int GROUND = Color.rgb(22, 22, 22);
 
     private FrameLayout root;
@@ -42,6 +47,7 @@ public class MainActivity extends Activity {
     private TextView message;
     private Button retry;
     private boolean failed;
+    private ValueCallback<Uri[]> picking;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -99,6 +105,23 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> paint(dark, Color.rgb(r, g, b)));
             }
         }, "afkAndroid");
+        web.setWebChromeClient(new WebChromeClient() {
+            // a WebView opens no file picker on its own
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> result, FileChooserParams params) {
+                if (picking != null) picking.onReceiveValue(null);
+                picking = result;
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                try {
+                    startActivityForResult(i, PICK);
+                } catch (ActivityNotFoundException e) {
+                    picking = null;
+                    return false;
+                }
+                return true;
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
@@ -270,6 +293,21 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
+        if (request == PICK && picking != null) {
+            Uri[] files = null;
+            if (result == RESULT_OK && data != null) {
+                ClipData clip = data.getClipData();
+                if (clip != null) {
+                    files = new Uri[clip.getItemCount()];
+                    for (int n = 0; n < files.length; n++) files[n] = clip.getItemAt(n).getUri();
+                } else if (data.getData() != null) {
+                    files = new Uri[]{data.getData()};
+                }
+            }
+            picking.onReceiveValue(files);
+            picking = null;
+            return;
+        }
         if (request == SCAN && result == RESULT_OK && data != null) {
             pair(Uri.parse(data.getStringExtra("link")));
         }

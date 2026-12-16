@@ -71,6 +71,9 @@ func (d *Copilot) Stream(ctx context.Context, m Model, auth Auth, r Request) ite
 		"X-Agent-Task-Id":           uuidFrom(r.SessionID + "#task#" + turn),
 		"X-Client-Session-Id":       uuidFrom(r.SessionID),
 	}
+	if m.Image && hasFiles(r.Messages) {
+		h["Copilot-Vision-Request"] = "true"
+	}
 	if d.Claude {
 		h["Anthropic-Version"] = "2023-06-01"
 	} else {
@@ -94,6 +97,17 @@ func copilotInitiator(msgs []Message) string {
 		return "agent"
 	}
 	return "user"
+}
+
+func hasFiles(msgs []Message) bool {
+	for _, m := range msgs {
+		for _, p := range m.Parts {
+			if p.Kind == File {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func userTurns(msgs []Message) int {

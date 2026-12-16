@@ -220,7 +220,11 @@ func (d *OpenAIResponses) body(m Model, r Request) map[string]any {
 	for _, msg := range Transform(r.Messages, m, 64) {
 		switch msg.Role {
 		case User:
-			input = append(input, map[string]any{"role": "user", "content": []map[string]any{{"type": "input_text", "text": msg.Text()}}})
+			content := []map[string]any{{"type": "input_text", "text": msg.Text()}}
+			for _, p := range msg.Images() {
+				content = append(content, map[string]any{"type": "input_image", "image_url": p.dataURL()})
+			}
+			input = append(input, map[string]any{"role": "user", "content": content})
 		case Tool:
 			input = append(input, map[string]any{"type": "function_call_output", "call_id": msg.ToolCallID, "output": msg.Text()})
 		case Assistant:

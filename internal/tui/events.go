@@ -2,6 +2,7 @@ package tui
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -55,7 +56,13 @@ func itemsFromMessages(msgs []llm.Message) []item {
 				wi = -1
 				continue
 			}
-			out = append(out, item{kind: kUser, text: m.Text()})
+			var files []string
+			for _, p := range m.Parts {
+				if p.Kind == llm.File {
+					files = append(files, p.Text)
+				}
+			}
+			out = append(out, item{kind: kUser, text: withFileNames(m.Text(), files)})
 			newWork(m.At)
 
 		case llm.Assistant:
@@ -113,6 +120,13 @@ func itemsFromMessages(msgs []llm.Message) []item {
 	return out
 }
 
+func withFileNames(text string, files []string) string {
+	for _, f := range files {
+		text += "\n+ " + filepath.Base(f)
+	}
+	return strings.TrimPrefix(text, "\n")
+}
+
 // lastWork is the index of the newest kWork item, or -1.
 func lastWork(items []item) int {
 	for i := len(items) - 1; i >= 0; i-- {
@@ -127,7 +141,7 @@ func lastWork(items []item) int {
 func (m Model) applyEvent(e agent.Event) Model {
 	switch e.Type {
 	case "user":
-		m.items = append(m.items, item{kind: kUser, text: e.Text}, item{kind: kWork, start: time.Now().UnixNano()})
+		m.items = append(m.items, item{kind: kUser, text: withFileNames(e.Text, e.Files)}, item{kind: kWork, start: time.Now().UnixNano()})
 		m.workIdx = len(m.items) - 1
 		if animate {
 			m.freshIdx, m.fresh = m.workIdx-1, freshTicks

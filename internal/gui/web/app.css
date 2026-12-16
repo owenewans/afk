@@ -1004,3 +1004,21 @@ button:hover > .chev, button:focus-visible > .chev { opacity: 1; }
   .pic.loading, .pic img.fresh, .arrive, #chat.enter, #send .icon { animation: none; }
   .lightbox { transition: none; }
 }
+
+#files { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 14px 0; }
+#files > span { position: relative; animation: afk-pop .25s cubic-bezier(.34,1.56,.64,1); transition: opacity .2s; }
+#files > span.uploading { opacity: .45; }
+.thumb { display: block; width: 56px; height: 56px; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); box-sizing: border-box; }
+.file { display: inline-flex; align-items: center; gap: 6px; max-width: min(240px, 100%); min-width: 0; box-sizing: border-box; padding: 0 10px; height: 36px; border-radius: 10px; border: 1px solid var(--border); font-size: .75rem; color: var(--foreground); }
+#files > .file { height: 56px; }
+.remove { position: absolute; top: -6px; right: -6px; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--foreground); color: var(--background); cursor: pointer; }
+.remove::after { content: ""; position: absolute; inset: -8px; }
+.sent-files { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 70%; margin-bottom: 6px; }
+.sent-files:last-of-type { margin-bottom: 0; }
+.sent-files .pic { margin: 0; }
+.sent-files .pic img { max-height: 200px; }
+.sent-files .pic.loading { width: 120px; height: 120px; }
+#attach .icon, #attach > svg { width: 18px; height: 18px; }
+@media (max-width: 767px) { #attach { width: 36px; height: 36px; } }
+@media (prefers-reduced-motion: reduce) { #files > span { animation: none; } }

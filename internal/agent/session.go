@@ -35,12 +35,13 @@ type Config struct {
 
 // Event is what a client sees of a running session.
 type Event struct {
-	Type  string  `json:"type"` // user text thinking tool tool_result notice error meter idle
-	Text  string  `json:"text,omitempty"`
-	Name  string  `json:"name,omitempty"`
-	ID    string  `json:"id,omitempty"`
-	Meter *Meter  `json:"meter,omitempty"`
-	Secs  float64 `json:"secs,omitempty"`
+	Type  string   `json:"type"` // user text thinking tool tool_result notice error meter idle
+	Text  string   `json:"text,omitempty"`
+	Files []string `json:"files,omitempty"` // user: attached paths
+	Name  string   `json:"name,omitempty"`
+	ID    string   `json:"id,omitempty"`
+	Meter *Meter   `json:"meter,omitempty"`
+	Secs  float64  `json:"secs,omitempty"`
 }
 
 var ErrBusy = errors.New("session is busy")
@@ -211,7 +212,8 @@ func (s *Session) add(m llm.Message) {
 // ---- running ---------------------------------------------------------------
 
 // Send starts a turn in the background. It fails if one is already running.
-func (s *Session) Send(text string) error {
+// Send starts a turn with a user message and the files attached to it.
+func (s *Session) Send(text string, files ...string) error {
 	s.mu.Lock()
 	if s.running {
 		s.mu.Unlock()
@@ -221,7 +223,7 @@ func (s *Session) Send(text string) error {
 	s.running, s.cancel = true, cancel
 	s.mu.Unlock()
 	go func() {
-		s.loop(ctx, text)
+		s.loop(ctx, text, files)
 		cancel()
 		s.mu.Lock()
 		s.running = false
@@ -240,9 +242,13 @@ func (s *Session) Interrupt() {
 	}
 }
 
-func (s *Session) loop(ctx context.Context, text string) {
-	s.add(llm.UserText(text))
-	s.emit(Event{Type: "user", Text: text})
+func (s *Session) loop(ctx context.Context, text string, files []string) {
+	msg := llm.UserText(text)
+	for _, f := range files {
+		msg.Parts = append(msg.Parts, llm.Part{Kind: llm.File, Text: f})
+	}
+	s.add(msg)
+	s.emit(Event{Type: "user", Text: text, Files: files})
 
 	for {
 		if m := s.Meter(); m.Window > 0 && m.Pct() >= s.cfg.StopPct && !s.hasPending() {

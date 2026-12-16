@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -39,6 +40,11 @@ func (d *Daemon) autoName(id string, l *live) {
 	for _, m := range msgs {
 		if m.Role == llm.User && first == "" && !strings.HasPrefix(m.Text(), "[afk]") {
 			first = m.Text()
+			for _, p := range m.Parts {
+				if p.Kind == llm.File {
+					first = strings.TrimSpace(first + " " + filepath.Base(p.Text))
+				}
+			}
 		}
 		if m.Role == llm.Assistant && m.Text() != "" {
 			last = m.Text()

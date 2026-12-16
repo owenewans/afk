@@ -208,7 +208,11 @@ func (d *AnthropicMessages) body(m Model, r Request, oauth bool) map[string]any 
 		}
 		switch msg.Role {
 		case User:
-			msgs = append(msgs, map[string]any{"role": "user", "content": []map[string]any{{"type": "text", "text": msg.Text()}}})
+			blocks := []map[string]any{{"type": "text", "text": msg.Text()}}
+			for _, p := range msg.Images() {
+				blocks = append(blocks, map[string]any{"type": "image", "source": map[string]any{"type": "base64", "media_type": p.Mime, "data": p.Data}})
+			}
+			msgs = append(msgs, map[string]any{"role": "user", "content": blocks})
 		case Tool:
 			pendingResults = append(pendingResults, map[string]any{
 				"type": "tool_result", "tool_use_id": msg.ToolCallID, "is_error": msg.IsError, "content": msg.Text(),

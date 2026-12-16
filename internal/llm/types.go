@@ -23,6 +23,8 @@ const (
 	Text     PartKind = "text"
 	Thinking PartKind = "thinking"
 	ToolCall PartKind = "tool_call"
+	File     PartKind = "file"  // an attachment of a user message; Text is its path
+	Image    PartKind = "image" // only in requests: a picture loaded for the model
 )
 
 // Part is one block of a message.
@@ -39,6 +41,10 @@ type Part struct {
 	ID   string          `json:"id,omitempty"`
 	Name string          `json:"name,omitempty"`
 	Args json.RawMessage `json:"args,omitempty"`
+
+	// Image
+	Mime string `json:"-"`
+	Data string `json:"-"` // base64
 }
 
 type Stop string
@@ -190,6 +196,7 @@ type Model struct {
 	Window    int               `json:"window"`
 	MaxOutput int               `json:"max_output"`
 	Reasoning bool              `json:"reasoning"`
+	Image     bool              `json:"image,omitempty"`   // takes pictures as input
 	Efforts   []string          `json:"efforts,omitempty"` // thinking levels the model takes; empty = budget
 	Price     Price             `json:"price"`
 	Compat    Compat            `json:"compat,omitempty"`

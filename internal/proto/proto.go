@@ -21,6 +21,7 @@ const (
 	MSetModel      = "session.model"
 	MSetThinking   = "session.thinking"
 	MImage         = "session.image" // ImageParams -> ImageResult: a picture an answer shows
+	MFilePut       = "file.put"      // FilePutParams -> FilePutResult: store a file to attach
 	MModels        = "catalog.models"
 	MAuthList      = "auth.list"
 	MUsage         = "usage" // []UsageInfo: limits of every signed-in provider that reports them
@@ -82,8 +83,19 @@ type ImageResult struct {
 }
 
 type SendParams struct {
-	ID   string `json:"id"`
-	Text string `json:"text"`
+	ID    string   `json:"id"`
+	Text  string   `json:"text"`
+	Files []string `json:"files,omitempty"` // paths, as file.put returned them
+}
+
+type FilePutParams struct {
+	Name string `json:"name,omitempty"` // first chunk
+	Path string `json:"path,omitempty"` // following chunks
+	Data []byte `json:"data"`
+}
+
+type FilePutResult struct {
+	Path string `json:"path"`
 }
 
 type CompactParams struct {

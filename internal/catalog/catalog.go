@@ -204,7 +204,7 @@ func (c *Catalog) Resolve(provider, model string, have func(api string) bool) (l
 		}
 		return llm.Model{
 			ID: e.ID, Provider: provider, API: ep.API, BaseURL: os.ExpandEnv(ep.BaseURL),
-			Window: e.Window, MaxOutput: e.MaxOutput, Reasoning: e.Reasoning, Efforts: e.Efforts, Price: e.Price, Compat: ep.Compat,
+			Window: e.Window, MaxOutput: e.MaxOutput, Reasoning: e.Reasoning, Image: e.Image, Efforts: e.Efforts, Price: e.Price, Compat: ep.Compat,
 		}, nil
 	}
 	return llm.Model{}, fmt.Errorf("unknown model %s/%s", provider, model)

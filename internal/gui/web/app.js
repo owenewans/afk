@@ -13,6 +13,9 @@ function el(tag, cls, text) {
 // Icons are bb's (asset/bb-license) and Hugeicons (asset/hugeicons-license);
 // provider logos are LobeHub's (asset/lobe-icons-license).
 const icons = {
+  plus: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M12 4.5V19.5M19.5 12H4.5\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/></svg>",
+  file: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M14 2.5H7C5.9 2.5 5 3.4 5 4.5V19.5C5 20.6 5.9 21.5 7 21.5H17C18.1 21.5 19 20.6 19 19.5V7.5L14 2.5ZM14 2.5V7.5H19\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/></svg>",
+  x: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M18 6L6 18M6 6L18 18\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"/></svg>",
   code: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M17 8L18.8398 9.85008C19.6133 10.6279 20 11.0168 20 11.5C20 11.9832 19.6133 12.3721 18.8398 13.1499L17 15\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/><path d=\"M7 8L5.16019 9.85008C4.38673 10.6279 4 11.0168 4 11.5C4 11.9832 4.38673 12.3721 5.16019 13.1499L7 15\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/><path d=\"M14.5 4L9.5 20\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/></svg>",
   bug: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M3.01309 4.99084C2.89323 6.05084 3.55249 8.42285 6.48923 8.42285\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M17.5951 8.38081C18.8357 8.57881 21.1132 7.49881 20.9957 5.00281\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M20.9928 20.9989C21.0528 19.9429 20.1777 17.5549 17.599 17.4229\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M6.45163 17.4708C5.65013 17.2308 3.01306 18.3348 3.01306 20.9988\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M9.3299 6.11884C9.35388 5.09884 9.84533 2.99884 12.0029 2.99884C13.9208 2.99884 14.5861 4.61884 14.676 6.11884M6.26131 9.41884C6.38118 8.63884 7.29216 6.81484 9.36586 6.63484C11.4635 6.55564 14.3403 6.58684 14.8797 6.67084C15.5869 6.73377 17.2951 7.43884 17.7506 9.41884C17.9124 10.4388 17.8285 11.8788 17.8524 12.7188C17.8165 13.5588 17.9207 15.2623 17.7565 16.1388C17.6367 17.0988 16.9894 18.4668 16.1024 19.3068C14.7838 20.7228 11.1639 22.2108 8.03534 19.4508C6.41713 17.8908 6.30925 16.3788 6.18939 15.7788C6.15725 15.4571 6.15875 13.8763 6.16541 12.3588C6.14144 11.046 6.17235 9.78063 6.26131 9.41884Z\" stroke=\"currentColor\" stroke-width=\"1.5\"/><path d=\"M3.01306 12.8988H5.9498\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M20.9929 12.8988L18.1161 12.8988\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M12.0033 16.4988L12.0033 20.2788\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/></svg>",
   db: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><ellipse cx=\"12\" cy=\"5\" rx=\"8\" ry=\"3\" stroke=\"currentColor\" stroke-width=\"1.5\"/><path d=\"M7 10.842C7.60158 11.0229 8.27434 11.1718 9 11.282\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M20 12C20 13.6569 16.4183 15 12 15C7.58172 15 4 13.6569 4 12\" stroke=\"currentColor\" stroke-width=\"1.5\"/><path d=\"M7 17.842C7.60158 18.0229 8.27434 18.1718 9 18.282\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M20 5V19C20 20.6569 16.4183 22 12 22C7.58172 22 4 20.6569 4 19V5\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg>",
@@ -228,7 +231,7 @@ function itemsFromMessages(msgs) {
         work = null;
         continue;
       }
-      out.push({ kind: "user", text: textOf(m), at: Date.parse(m.at) });
+      out.push({ kind: "user", text: textOf(m), files: (m.parts || []).filter((p) => p.kind === "file").map((p) => p.text), at: Date.parse(m.at) });
       newWork(m.at);
     } else if (m.role === "assistant") {
       if (!work) newWork(m.at);
@@ -261,7 +264,7 @@ function applyEvent(e) {
   const touch = (it) => { if (it) it.dirty = true; };
   switch (e.type) {
     case "user":
-      state.items.push({ kind: "user", text: e.text, at: Date.now(), fresh: true }, { kind: "work", start: Date.now(), secs: 0, kids: [], fresh: true });
+      state.items.push({ kind: "user", text: e.text || "", files: e.files || [], at: Date.now(), fresh: true }, { kind: "work", start: Date.now(), secs: 0, kids: [], fresh: true });
       state.work = state.items.length - 1;
       state.running = true;
       touch(w);
@@ -416,8 +419,10 @@ const thinkingNow = () => (state.info && state.info.thinking) || state.cfg.Think
 
 let sending = false;
 async function submit(text) {
-  if (state.running || sending) return;
+  if (state.running || sending || uploading()) return;
   sending = true;
+  const files = attached.splice(0);
+  renderFiles();
   input.value = "";
   fit();
   try {
@@ -431,8 +436,11 @@ async function submit(text) {
         await rpc.call("session.thinking", { id: info.id, level: think }).then(() => { state.info.thinking = think; }, () => {});
       }
     }
-    await rpc.call("session.send", { id: state.sid, text });
+    await rpc.call("session.send", { id: state.sid, text, files: files.map((f) => f.path) });
+    for (const f of files) if (f.url) URL.revokeObjectURL(f.url);
   } catch (e) {
+    attached.unshift(...files);
+    renderFiles();
     let msg = e.message;
     if (msg.includes("no model chosen")) msg += " (/login, then /model)";
     notify(msg, true);
@@ -602,10 +610,111 @@ function actions(it, user) {
   return box;
 }
 
+// ---- attachments ------------------------------------------------------------
+
+const attached = []; // what goes with the next message: { name, url, path }
+const uploading = () => attached.some((f) => !f.path);
+const pictureName = (name) => /\.(png|jpe?g|gif|webp|svg)$/i.test(name);
+const baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
+
+function fileChip(name) {
+  const c = el("span", "file");
+  c.append(icon("file", "icon16"), el("span", "min-w-0 truncate", name));
+  return c;
+}
+
+function sentFiles(paths) {
+  const box = el("div", "sent-files");
+  for (const p of paths) {
+    if (!pictureName(p)) {
+      box.append(fileChip(baseName(p)));
+      continue;
+    }
+    const pic = el("span", "pic");
+    pic.dataset.path = p;
+    pic.dataset.alt = baseName(p);
+    box.append(pic);
+  }
+  hydrate(box);
+  return box;
+}
+
+function renderFiles() {
+  const box = $("files");
+  box.hidden = !attached.length;
+  box.replaceChildren(...attached.map((f) => {
+    let c;
+    if (f.url) {
+      c = el("span", "thumb");
+      const img = el("img");
+      img.src = f.url;
+      img.alt = f.name;
+      c.append(img);
+    } else c = fileChip(f.name);
+    c.classList.toggle("uploading", !f.path);
+    const x = el("button", "remove");
+    x.type = "button";
+    x.setAttribute("aria-label", "Remove " + f.name);
+    x.append(icon("x", "icon12"));
+    x.onclick = () => drop(f);
+    c.append(x);
+    return c;
+  }));
+  renderControls();
+}
+
+function drop(f) {
+  const i = attached.indexOf(f);
+  if (i < 0) return;
+  attached.splice(i, 1);
+  if (f.url) URL.revokeObjectURL(f.url);
+  renderFiles();
+}
+
+function base64(blob) {
+  return new Promise((ok, fail) => {
+    const r = new FileReader();
+    r.onload = () => ok(r.result.slice(r.result.indexOf(",") + 1));
+    r.onerror = () => fail(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+
+async function upload(file) {
+  const f = { name: file.name, path: null };
+  // previews are data: urls, the only kind the page's CSP lets an <img> load
+  if (/^image\//.test(file.type) && file.size < 32 << 20) f.url = "data:" + file.type + ";base64," + (await base64(file));
+  attached.push(f);
+  renderFiles();
+  // in pieces: the websocket takes messages of a few megabytes
+  const step = 2 << 20;
+  try {
+    let path = "";
+    for (let at = 0; at === 0 || at < file.size; at += step) {
+      const data = await base64(file.slice(at, at + step));
+      if (!attached.includes(f)) return;
+      path = (await rpc.call("file.put", path ? { path, data } : { name: file.name, data })).path;
+    }
+    f.path = path;
+    renderFiles();
+  } catch (e) {
+    drop(f);
+    notify(file.name + ": " + e.message, true);
+  }
+}
+
+$("attach").onclick = () => $("picker").click();
+$("picker").onchange = () => {
+  for (const file of $("picker").files) upload(file);
+  $("picker").value = "";
+};
+
 function buildItem(it) {
   if (it.kind === "user") {
     const e = el("div", "user group/message flex w-full flex-col items-end");
-    e.append(el("div", "max-w-[70%] rounded-xl border border-border-seam bg-surface-recessed px-4 py-2.5 text-sm leading-relaxed text-foreground break-words whitespace-pre-wrap [overflow-wrap:anywhere]", it.text), actions(it, true));
+    if (it.files && it.files.length) e.append(sentFiles(it.files));
+    if (it.text) e.append(el("div", "max-w-[70%] rounded-xl border border-border-seam bg-surface-recessed px-4 py-2.5 text-sm leading-relaxed text-foreground break-words whitespace-pre-wrap [overflow-wrap:anywhere]", it.text));
+    e.append(actions(it, true));
     return e;
   }
   if (it.kind === "assistant") {
@@ -774,7 +883,7 @@ function renderControls() {
     send.replaceChildren(icon(send.dataset.kind));
   }
   send.setAttribute("aria-label", stop ? "Stop" : "Send");
-  send.disabled = !stop && !state.menu && !input.value.trim();
+  send.disabled = !stop && !state.menu && (uploading() || !input.value.trim() && !attached.length);
   $("sendbox").classList.toggle("opacity-50", send.disabled);
   input.placeholder = state.menu ? "" : state.sid ? "Ask for a follow-up..." : "Ask anything.";
 }
@@ -1607,7 +1716,7 @@ function enter() {
     const sp = text.indexOf(" ");
     return run(sp < 0 ? text : text.slice(0, sp), sp < 0 ? "" : text.slice(sp + 1).trim());
   }
-  if (text) submit(text);
+  if (text || attached.length) submit(text);
 }
 
 function onKey(ev) {
@@ -1842,7 +1951,7 @@ document.addEventListener("keydown", (ev) => {
 $("composer").onsubmit = (ev) => {
   ev.preventDefault();
   if (state.running && !state.menu) return interrupt();
-  if (state.menu || input.value.trim()) enter();
+  if (state.menu || input.value.trim() || attached.length) enter();
 };
 $("composer").onclick = (ev) => {
   if (ev.target === $("composer") && !input.hidden) input.focus();

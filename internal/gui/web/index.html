@@ -57,13 +57,16 @@
             <div id="list" class="p-1"></div>
           </div>
           <form id="composer" class="group/promptbox relative w-full rounded-xl border border-border bg-background shadow-lift">
+            <div id="files" hidden></div>
             <div class="relative">
               <textarea id="input" rows="1" autofocus class="block w-full resize-none overflow-y-auto bg-transparent px-4 pb-1 pt-3 outline-none text-sm text-foreground"></textarea>
               <input id="secret" type="password" autocomplete="off" hidden class="block w-full bg-transparent px-4 pb-1 pt-3 outline-none text-sm text-foreground">
             </div>
             <div class="relative flex shrink-0 select-none flex-row items-center gap-3 pb-2 pl-3.5 pr-[13px] pt-1.5">
               <div class="flex min-w-9 flex-1 flex-row items-center gap-1">
-                <button id="model" type="button" class="inline-flex cursor-pointer whitespace-nowrap duration-150 hover:duration-0 hover:bg-state-hover data-[state=open]:bg-state-active data-[state=open]:text-foreground rounded-md select-none h-8 w-fit max-w-full min-w-0 items-center justify-start gap-1 px-1 text-xs leading-tight border-none bg-transparent shadow-none transition-none text-muted-foreground font-normal -ml-1.5"></button>
+                <button id="attach" type="button" class="-ml-1.5 inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-state-hover hover:text-foreground" aria-label="Attach files" data-icon="plus"></button>
+                <input id="picker" type="file" multiple hidden>
+                <button id="model" type="button" class="inline-flex cursor-pointer whitespace-nowrap duration-150 hover:duration-0 hover:bg-state-hover data-[state=open]:bg-state-active data-[state=open]:text-foreground rounded-md select-none h-8 w-fit max-w-full min-w-0 items-center justify-start gap-1 px-1 text-xs leading-tight border-none bg-transparent shadow-none transition-none text-muted-foreground font-normal"></button>
               </div>
               <button id="ring" type="button" class="select-none inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-state-hover" aria-label="Context window" hidden></button>
               <div id="sendbox" class="ml-1 inline-flex items-center rounded-md transition-colors duration-150 hover:duration-0 bg-foreground text-background">

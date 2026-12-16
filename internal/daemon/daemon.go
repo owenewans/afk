@@ -381,7 +381,14 @@ func (d *Daemon) Handle(p *rpc.Peer, method string, raw json.RawMessage) (any, e
 		if err != nil {
 			return nil, err
 		}
-		return nil, l.s.Send(a.Text)
+		return nil, l.s.Send(a.Text, a.Files...)
+
+	case proto.MFilePut:
+		a, err := decode[proto.FilePutParams](raw)
+		if err != nil {
+			return nil, err
+		}
+		return d.filePut(a)
 
 	case proto.MImage:
 		a, err := decode[proto.ImageParams](raw)

@@ -212,7 +212,11 @@ func (d *GoogleGenerateContent) body(m Model, r Request) map[string]any {
 		}
 		switch msg.Role {
 		case User:
-			contents = append(contents, map[string]any{"role": "user", "parts": []map[string]any{{"text": msg.Text()}}})
+			parts := []map[string]any{{"text": msg.Text()}}
+			for _, p := range msg.Images() {
+				parts = append(parts, map[string]any{"inlineData": map[string]any{"mimeType": p.Mime, "data": p.Data}})
+			}
+			contents = append(contents, map[string]any{"role": "user", "parts": parts})
 		case Tool:
 			resp := map[string]any{"output": msg.Text()}
 			if msg.IsError {
