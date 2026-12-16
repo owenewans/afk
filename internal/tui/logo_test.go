@@ -7,19 +7,22 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-func TestLogoIsSmallAndBubbles(t *testing.T) {
+func TestLogoIsASpinner(t *testing.T) {
 	m := New(Options{})
-	a := m.logoLines(0, true)
-	if len(a) != 2 || ansi.StringWidth(a[0]) != 4 || ansi.StringWidth(a[1]) != 4 || ansi.Strip(a[1]) != "⠙⢿⠟⠁" {
-		t.Fatal("logo must be the 2x4 braille star")
+	var seen []string
+	for f := 0; f < 2*len(spinner); f += 2 {
+		l := m.logoLines(f, true)
+		if len(l) != 1 || ansi.StringWidth(l[0]) != 1 {
+			t.Fatal("logo must be one cell")
+		}
+		seen = append(seen, ansi.Strip(l[0]))
 	}
-	if strings.Join(a, "") == strings.Join(m.logoLines(10, true), "") {
-		t.Fatal("alive logo must change between frames")
+	if strings.Join(seen, " ") != "⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏" {
+		t.Fatalf("frames = %v", seen)
 	}
 	if strings.Join(m.logoLines(0, false), "") != strings.Join(m.logoLines(10, false), "") {
-		t.Fatal("idle logo must be static")
+		t.Fatal("idle logo must stand still")
 	}
-	t.Log("\n" + ansi.Strip(strings.Join(a, "\n")))
 }
 
 func TestLogoStaysPinnedWhenScrolling(t *testing.T) {

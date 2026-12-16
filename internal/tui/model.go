@@ -274,7 +274,7 @@ func (m Model) needsTick() bool {
 		return false
 	}
 	if m.conn != connected || m.running || len(m.toasts) > 0 {
-		return true // the logo bubbles while there is no connection or the agent works
+		return true // the logo turns while there is no connection or the agent works
 	}
 	if levelRank[m.thinkingNow()] > levelRank["high"] || m.scr == scMenu && m.menu.kind == "thinking" {
 		return true // the model name shines
