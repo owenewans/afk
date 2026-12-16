@@ -129,6 +129,9 @@ func (m Model) applyEvent(e agent.Event) Model {
 	case "user":
 		m.items = append(m.items, item{kind: kUser, text: e.Text}, item{kind: kWork, start: time.Now().UnixNano()})
 		m.workIdx = len(m.items) - 1
+		if animate {
+			m.freshIdx, m.fresh = m.workIdx-1, freshTicks
+		}
 		m.running = true
 		m.off = 0
 
@@ -186,6 +189,7 @@ func (m Model) applyEvent(e agent.Event) Model {
 
 	case "idle":
 		m.running = false
+		m.retryPictures()
 		if w := m.work(); w != nil && w.start > 0 {
 			w.secs = float64(time.Now().UnixNano()-w.start) / 1e9
 		}

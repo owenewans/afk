@@ -20,6 +20,7 @@ const (
 	MRegen         = "session.regen"
 	MSetModel      = "session.model"
 	MSetThinking   = "session.thinking"
+	MImage         = "session.image" // ImageParams -> ImageResult: a picture an answer shows
 	MModels        = "catalog.models"
 	MAuthList      = "auth.list"
 	MUsage         = "usage" // []UsageInfo: limits of every signed-in provider that reports them
@@ -68,6 +69,16 @@ type NewParams struct {
 
 type IDParams struct {
 	ID string `json:"id"`
+}
+
+type ImageParams struct {
+	ID   string `json:"id"`
+	Path string `json:"path"`
+}
+
+type ImageResult struct {
+	Mime string `json:"mime"`
+	Data []byte `json:"data"`
 }
 
 type SendParams struct {

@@ -38,7 +38,15 @@ func (m Model) markdown(src string, width int) []mdLine {
 	var out []mdLine
 	lines := strings.Split(src, "\n")
 	fence := ""
+	var pics []string // shown after the line that names them
+	flushPics := func() {
+		for _, p := range pics {
+			out = append(out, m.pictureLines(p)...)
+		}
+		pics = nil
+	}
 	for i := 0; i < len(lines); i++ {
+		flushPics()
 		l := lines[i]
 
 		if fence != "" { // inside a fenced block: verbatim
@@ -55,6 +63,15 @@ func (m Model) markdown(src string, width int) []mdLine {
 		if f := reFence.FindStringSubmatch(l); f != nil {
 			fence = f[1][:3]
 			continue
+		}
+		if pics = imagePaths(l); len(pics) > 0 && strings.TrimSpace(reImage.ReplaceAllString(l, "")) == "" {
+			loaded := true
+			for _, p := range pics {
+				loaded = loaded && m.pics[m.picKey(p)].img != nil
+			}
+			if loaded { // nothing but pictures, all here: they replace the line
+				continue
+			}
 		}
 
 		switch {
@@ -102,6 +119,7 @@ func (m Model) markdown(src string, width int) []mdLine {
 			out = append(out, m.wrapSegs(m.inline(l, st.fg), width, nil, nil)...)
 		}
 	}
+	flushPics()
 	for len(out) > 0 && len(out[len(out)-1]) == 0 {
 		out = out[:len(out)-1]
 	}
@@ -265,6 +283,11 @@ func (m Model) inline(s string, base lipgloss.Style) []seg {
 				i += n + len([]rune(code)) + n
 				continue
 			}
+		case c == '!' && i+1 < len(r) && r[i+1] == '[':
+			if mm := reLink.FindStringSubmatch(string(r[i+1:])); mm != nil {
+				i++ // an image reads as its link
+				continue
+			}
 		case c == '[':
 			if mm := reLink.FindStringSubmatch(string(r[i:])); mm != nil {
 				flush()
@@ -393,6 +416,9 @@ func (m Model) renderMD(lines []mdLine, fade int) []string {
 	if fade > 0 {
 		seen := 0
 		for i := len(lines) - 1; i >= 0 && seen < fade; i-- {
+			if isPictureLine(lines[i]) {
+				continue
+			}
 			var rebuilt []seg
 			for j := len(lines[i]) - 1; j >= 0; j-- {
 				s := lines[i][j]
@@ -415,6 +441,10 @@ func (m Model) renderMD(lines []mdLine, fade int) []string {
 	}
 	out := make([]string, len(lines))
 	for i, l := range lines {
+		if isPictureLine(l) {
+			out[i] = l[0].t
+			continue
+		}
 		var b strings.Builder
 		b.WriteString(" ")
 		for _, s := range l {

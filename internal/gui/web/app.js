@@ -261,7 +261,7 @@ function applyEvent(e) {
   const touch = (it) => { if (it) it.dirty = true; };
   switch (e.type) {
     case "user":
-      state.items.push({ kind: "user", text: e.text, at: Date.now() }, { kind: "work", start: Date.now(), secs: 0, kids: [] });
+      state.items.push({ kind: "user", text: e.text, at: Date.now(), fresh: true }, { kind: "work", start: Date.now(), secs: 0, kids: [], fresh: true });
       state.work = state.items.length - 1;
       state.running = true;
       touch(w);
@@ -276,7 +276,7 @@ function applyEvent(e) {
       break;
     }
     case "text":
-      if (!last || last.kind !== "assistant" || state.items.length - 1 <= state.work) state.items.push({ kind: "assistant", text: "", at: Date.now() });
+      if (!last || last.kind !== "assistant" || state.items.length - 1 <= state.work) state.items.push({ kind: "assistant", text: "", at: Date.now(), fresh: true });
       state.items[state.items.length - 1].text += e.text;
       touch(state.items[state.items.length - 1]);
       break;
@@ -296,10 +296,11 @@ function applyEvent(e) {
       break;
     case "notice":
     case "error":
-      state.items.push({ kind: e.type, text: e.text });
+      state.items.push({ kind: e.type, text: e.text, fresh: true });
       break;
     case "idle":
       state.running = false;
+      retryPictures();
       if (w && w.start > 0) w.secs = (Date.now() - w.start) / 1000;
       touch(w);
       break;
@@ -384,6 +385,8 @@ async function pump() {
     state.meterAt = Date.now();
     for (const e of early.splice(0)) if (e.type !== "resync") applyEvent(e);
     draw();
+    chat.classList.remove("enter");
+    requestAnimationFrame(() => chat.classList.add("enter"));
     renderSessions();
     scrollToEnd();
   }
@@ -446,7 +449,9 @@ function interrupt() {
 
 // ---- chat -------------------------------------------------------------------
 
-const md = window.markdownit({ linkify: true, breaks: true }).disable("image");
+const md = window.markdownit({ linkify: true, breaks: true });
+const okLink = md.validateLink;
+md.validateLink = (url) => /^file:\/\//i.test(url) || okLink(url);
 const mdClasses = {
   paragraph_open: "mb-2 last:mb-0",
   bullet_list_open: "mb-2 list-disc pl-5",
@@ -465,6 +470,98 @@ md.core.ruler.push("bb", (st) => {
     for (const c of t.children || []) if (mdClasses[c.type]) c.attrJoin("class", mdClasses[c.type]);
   }
 });
+// A picture on this computer is fetched from afkd and shown; one on the web
+// stays a link, so reading an answer never calls out to anybody.
+md.renderer.rules.image = (t, i, o, env, self) => {
+  const src = t[i].attrGet("src") || "", alt = self.renderInlineAsText(t[i].children || [], o, env);
+  const esc = md.utils.escapeHtml;
+  if (/^https?:/i.test(src)) return '<a href="' + esc(src) + '" class="' + mdClasses.link_open + '">' + esc(alt || src) + "</a>";
+  let path = src;
+  try { path = decodeURIComponent(src); } catch {}
+  return '<span class="pic" data-path="' + esc(path) + '" data-alt="' + esc(alt) + '"></span>';
+};
+
+const pictures = new Map(); // session and path -> { url } | { failed } | { wait }
+function hydrate(body) {
+  for (const box of body.querySelectorAll(".pic")) {
+    const sid = state.sid, key = sid + "\n" + box.dataset.path;
+    let p = pictures.get(key);
+    if (!p) {
+      p = {};
+      p.wait = rpc.call("session.image", { id: sid, path: box.dataset.path })
+        .then((r) => { p.url = "data:" + r.mime + ";base64," + r.data; }, () => { p.failed = true; });
+      pictures.set(key, p);
+    }
+    const show = (fresh) => {
+      if (p.failed) {
+        box.className = "pic-missing";
+        box.textContent = box.dataset.alt || box.dataset.path;
+        return;
+      }
+      const img = el("img", fresh ? "fresh" : "");
+      img.alt = box.dataset.alt;
+      img.onload = () => {
+        box.classList.remove("loading");
+        if (stick) scroller.scrollTop = scroller.scrollHeight;
+      };
+      img.onclick = () => lightbox(img);
+      img.src = p.url;
+      box.replaceChildren(img);
+    };
+    if (p.url || p.failed) show(false);
+    else {
+      box.classList.add("loading");
+      p.wait.then(() => show(true));
+    }
+  }
+}
+function retryPictures() {
+  let again = false;
+  for (const [k, p] of pictures) if (p.failed) again = pictures.delete(k) || again;
+  if (again) for (const it of state.items) if (it.kind === "assistant" && it.text.includes("![")) it.dirty = true;
+}
+
+// the picture grows out of its place in the chat, and goes back into it
+let zoomed = null;
+function lightbox(from) {
+  if (zoomed) return;
+  const back = el("div", "lightbox"), img = el("img");
+  img.src = from.src;
+  img.alt = from.alt;
+  back.append(img);
+  document.body.append(back);
+  const fly = (out) => {
+    const a = from.getBoundingClientRect(), b = img.getBoundingClientRect();
+    if (!a.width || !b.width || matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
+    const at = { transform: `translate(${a.left + a.width / 2 - b.left - b.width / 2}px, ${a.top + a.height / 2 - b.top - b.height / 2}px) scale(${a.width / b.width})` };
+    return img.animate(out ? [{}, at] : [at, {}], { duration: 320, easing: "cubic-bezier(.32,.72,0,1)", fill: out ? "forwards" : "none" });
+  };
+  const show = () => {
+    from.style.visibility = "hidden";
+    back.classList.add("on");
+    fly(false);
+  };
+  img.decode().then(show, show);
+  zoomed = () => {
+    zoomed = null;
+    back.classList.remove("on");
+    const a = fly(true);
+    const done = () => {
+      from.style.visibility = "";
+      back.remove();
+    };
+    if (a) a.finished.then(done, done);
+    else done();
+  };
+  back.onclick = zoomed;
+}
+document.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Escape" || !zoomed) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  zoomed();
+}, true);
+
 md.renderer.rules.code_inline = (t, i) => '<code class="rounded bg-muted/70 px-1.5 py-0.5 font-mono text-xs">' + md.utils.escapeHtml(t[i].content) + "</code>";
 md.renderer.rules.fence = md.renderer.rules.code_block = (t, i) =>
   '<div class="my-2 overflow-hidden rounded-md border border-border bg-surface-recessed"><pre class="px-3 py-3 overflow-x-auto font-mono text-xs"><code>' + md.utils.escapeHtml(t[i].content) + "</code></pre></div>";
@@ -515,6 +612,7 @@ function buildItem(it) {
     const e = el("div", "assistant group/message w-full text-sm font-normal leading-relaxed px-2");
     const body = el("div", "md max-w-none break-words text-sm leading-relaxed text-foreground");
     body.innerHTML = md.render(it.text); // markdown-it escapes raw HTML
+    hydrate(body);
     e.append(body, actions(it, false));
     return e;
   }
@@ -586,6 +684,10 @@ function renderChat() {
     if (!e || (it.dirty && it.kind !== "work")) {
       const old = e;
       e = it.el = buildItem(it);
+      if (it.fresh) {
+        e.classList.add("arrive");
+        it.fresh = false;
+      }
       if (old && old.parentNode === chat) old.replaceWith(e);
     }
     if (kids[i] !== e) chat.insertBefore(e, kids[i] || null);
@@ -1692,7 +1794,8 @@ $("shell").addEventListener("touchcancel", settle);
 
 // android's back closes what is open before it leaves the app
 window.afkBack = () => {
-  if (pop.kind) pop.close();
+  if (zoomed) zoomed();
+  else if (pop.kind) pop.close();
   else if (state.menu || input.value.startsWith("/")) escape();
   else if ($("main").dataset.sidebarShelf) drawer(false);
   else return false;

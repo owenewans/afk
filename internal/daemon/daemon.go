@@ -383,6 +383,13 @@ func (d *Daemon) Handle(p *rpc.Peer, method string, raw json.RawMessage) (any, e
 		}
 		return nil, l.s.Send(a.Text)
 
+	case proto.MImage:
+		a, err := decode[proto.ImageParams](raw)
+		if err != nil {
+			return nil, err
+		}
+		return d.image(a)
+
 	case proto.MInterrupt:
 		a, _ := decode[proto.IDParams](raw)
 		if l, err := d.get(a.ID); err == nil {

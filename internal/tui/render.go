@@ -25,11 +25,16 @@ func (m Model) View() tea.View {
 	rule := m.st.accent.Render(strings.Repeat("─", m.w))
 	n := m.chatHeight()
 	rows := viewWindow(m.chatLines(n+m.off), n, m.off)
+	pictures := m.placePictures(rows)
+	if len(pictures) > 0 {
+		pinRows(rows, m.w)
+	}
 	rows = append(rows, "", m.meterLine())
 	rows = append(rows, m.panelView()...)
 	rows = append(rows, rule, m.inputView(), rule, m.footerLine())
 
 	v := tea.NewView(strings.Join(m.overlayToasts(rows), "\n"))
+	v.Images = pictures
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion // the wheel scrolls the chat
 	v.WindowTitle = "afk"
@@ -240,9 +245,17 @@ func (m Model) itemLines(i int) []string {
 	lines := []string{""}
 	switch it.kind {
 	case kUser:
-		bar := fgc(mix(m.th.Bg, m.th.Accent, 0.55)).Render("▌")
-		for _, l := range m.wrap(it.text, 2) {
-			lines = append(lines, " "+bar+" "+st.bold.Render(strings.TrimLeft(l, " ")))
+		// a message just sent slides in from the left and lights up
+		t := 1.0
+		if i == m.freshIdx && m.fresh > 0 {
+			t = 1 - float64(m.fresh)/freshTicks
+			t = 1 - (1-t)*(1-t)
+		}
+		lead := strings.Repeat(" ", int(math.Round((1-t)*4)))
+		bar := fgc(mix(m.th.Bg, m.th.Accent, 0.55*t)).Render("▌")
+		text := st.bold.Foreground(lipgloss.Color(mix(m.th.Bg, m.th.Fg, t)))
+		for _, l := range m.wrap(it.text, 6) {
+			lines = append(lines, " "+lead+bar+" "+text.Render(strings.TrimLeft(l, " ")))
 		}
 
 	case kWork:

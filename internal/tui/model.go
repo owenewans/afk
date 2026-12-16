@@ -49,6 +49,7 @@ const (
 	toastLife  = 90   // ticks (~3.6s) a notification stays
 	toastSlide = 6    // ticks a notification takes to slide in or out
 	revealAll  = 1 << 30
+	freshTicks = 9 // ticks a sent message takes to appear
 )
 
 // animate is off in tests, which look at final frames.
@@ -152,6 +153,11 @@ type Model struct {
 
 	sessions []proto.SessionInfo
 	efforts  map[string][]string // "provider/model" -> thinking levels
+
+	pics         map[string]picture // see images.go
+	cellW, cellH int                // a cell in pixels, once the terminal told
+	freshIdx     int                // the message that is appearing
+	fresh        int                // ticks it still takes
 }
 
 func New(o Options) Model {
@@ -170,7 +176,7 @@ func New(o Options) Model {
 	th := themeByName(o.Config.Theme)
 	m := Model{
 		paths: o.Paths, cfg: o.Config, th: th, st: newStyles(th), ta: ta,
-		workIdx: -1, efforts: map[string][]string{},
+		workIdx: -1, efforts: map[string][]string{}, pics: map[string]picture{},
 	}
 	if o.Config.AutoAttach {
 		m.conn = connecting
@@ -180,9 +186,9 @@ func New(o Options) Model {
 
 func (m Model) Init() tea.Cmd {
 	if m.conn == connecting {
-		return tea.Batch(textarea.Blink, m.connectCmd())
+		return tea.Batch(textarea.Blink, tea.RequestImageSupport, m.connectCmd())
 	}
-	return textarea.Blink
+	return tea.Batch(textarea.Blink, tea.RequestImageSupport)
 }
 
 // remember stores a choice in config.toml so the next launch starts with it.
@@ -280,7 +286,7 @@ func (m Model) needsTick() bool {
 		return true // the model name shines
 	}
 	if animate {
-		if m.panelH != len(m.panelLines()) || m.revealing() {
+		if m.panelH != len(m.panelLines()) || m.revealing() || m.fresh > 0 {
 			return true
 		}
 	}
@@ -296,6 +302,12 @@ func (m Model) needsTick() bool {
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m, cmd := m.update(msg)
+	switch msg.(type) {
+	case notifMsg, attachedMsg, sentMsg:
+		var load tea.Cmd
+		m, load = m.loadPictures()
+		cmd = tea.Batch(cmd, load)
+	}
 	if lines := m.panelLines(); len(lines) > 0 {
 		m.ghost = lines
 	}
@@ -320,6 +332,15 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 			m.connWait++
 		}
 		m = m.tickBusy().tickPanel().tickReveal().tickToasts()
+		m.fresh = max(0, m.fresh-1)
+		return m, nil
+
+	case tea.ImageSupportMsg:
+		m.cellW, m.cellH = msg.CellWidth, msg.CellHeight
+		return m, nil
+
+	case pictureMsg:
+		m.pics[msg.key] = picture{img: msg.img, failed: msg.img == nil}
 		return m, nil
 
 	case connMsg:
@@ -490,6 +511,8 @@ func (m Model) onNotification(n rpc.Msg) Model {
 }
 
 func (m Model) loadSession(res proto.AttachResult) Model {
+	clear(m.pics)
+	m.fresh = 0
 	m.sid, m.info = res.Info.ID, res.Info
 	m.items = itemsFromMessages(res.Messages)
 	m.workIdx = lastWork(m.items)
