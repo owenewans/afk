@@ -11,8 +11,10 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/magefile/mage/sh"
 )
@@ -76,7 +78,7 @@ func Apk() error {
 	steps := [][]string{
 		{filepath.Join(tools, "aapt2"), "compile", "--dir", "../android/res", "-o", res},
 		{filepath.Join(tools, "aapt2"), "link", "-o", raw, "-I", jar, "--manifest", "../android/AndroidManifest.xml",
-			"--min-sdk-version", "26", "--target-sdk-version", "35", "--version-code", "1", "--version-name", "0.1.0", res},
+			"--min-sdk-version", "26", "--target-sdk-version", "35", "--version-code", "2", "--version-name", "0.1.1", res},
 		append([]string{"javac", "-nowarn", "-encoding", "utf-8", "-source", "11", "-target", "11", "-classpath", jar + ":" + lib, "-d", filepath.Join(out, "classes")}, sources...),
 		{"jar", "cf", filepath.Join(out, "app.jar"), "-C", filepath.Join(out, "classes"), "."},
 		{filepath.Join(tools, "d8"), "--release", "--min-api", "26", "--lib", jar, "--output", out, filepath.Join(out, "app.jar"), lib},
@@ -140,4 +142,62 @@ func keystore() (key, pass string, err error) {
 	}
 	return key, pass, sh.RunV("keytool", "-genkeypair", "-keystore", key, "-storepass:file", pass,
 		"-alias", "afk", "-keyalg", "RSA", "-keysize", "3072", "-validity", "10000", "-dname", "CN=afk")
+}
+
+// Install builds afk and adds it to the desktop of the current user: the
+// commands go to ~/.local/bin as links into bin/, plus a menu entry and icon.
+func Install() error {
+	if err := Build(); err != nil {
+		return err
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	built, err := filepath.Abs("../bin")
+	if err != nil {
+		return err
+	}
+	bin := filepath.Join(home, ".local", "bin")
+	share := filepath.Join(home, ".local", "share")
+	icons := filepath.Join(share, "icons", "hicolor", "scalable", "apps")
+	apps := filepath.Join(share, "applications")
+	for _, dir := range []string{bin, icons, apps} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+	}
+	for _, name := range []string{"afk", "afkd", "afk-gui"} {
+		link := filepath.Join(bin, name)
+		if st, err := os.Lstat(link); err == nil {
+			if st.Mode()&os.ModeSymlink == 0 {
+				return fmt.Errorf("%s exists and is not a link", link)
+			}
+			if err := os.Remove(link); err != nil {
+				return err
+			}
+		}
+		if err := os.Symlink(filepath.Join(built, name), link); err != nil {
+			return err
+		}
+	}
+	icon, err := os.ReadFile("../asset/icon.svg")
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(icons, "afk.svg"), icon, 0o644); err != nil {
+		return err
+	}
+	entry, err := os.ReadFile("../asset/afk.desktop")
+	if err != nil {
+		return err
+	}
+	entry = []byte(strings.ReplaceAll(string(entry), "@bin@", bin))
+	if err := os.WriteFile(filepath.Join(apps, "afk.desktop"), entry, 0o644); err != nil {
+		return err
+	}
+	if _, err := exec.LookPath("update-desktop-database"); err == nil {
+		return sh.RunV("update-desktop-database", apps)
+	}
+	return nil
 }

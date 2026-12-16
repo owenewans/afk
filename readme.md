@@ -21,6 +21,8 @@ go tool mage -d build
 ./bin/afk -p "fix the failing test"
 ```
 
+desktop icon and `afk` in PATH: `go tool mage -d build install`
+
 android: [afk.apk](https://github.com/owenewans/afk/releases/latest/download/afk.apk)
 
 see [man](man) for more

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=afk
+GenericName=AI Agent
+Comment=Minimal AI agent harness
+Exec=@bin@/afk-gui
+Icon=afk
+Terminal=false
+Categories=Development;
+Keywords=ai;agent;llm;
+StartupNotify=true
+StartupWMClass=afk

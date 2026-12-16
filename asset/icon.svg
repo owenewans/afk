@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b303b"/><stop offset="1" stop-color="#0c0d10"/>
+    </linearGradient>
+    <radialGradient id="haze" cx="0.38" cy="0.56" r="0.55">
+      <stop offset="0" stop-color="#98a2b3" stop-opacity="0.22"/><stop offset="1" stop-color="#98a2b3" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.16"/><stop offset="0.5" stop-color="#fff" stop-opacity="0.04"/><stop offset="1" stop-color="#fff" stop-opacity="0.02"/>
+    </linearGradient>
+    <linearGradient id="moon" gradientUnits="userSpaceOnUse" x1="120" y1="150" x2="330" y2="410">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="0.55" stop-color="#d9dee8"/><stop offset="1" stop-color="#98a2b3"/>
+    </linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="20"/></filter>
+  </defs>
+  <rect x="32" y="32" width="448" height="448" rx="112" fill="url(#bg)"/>
+  <rect x="32" y="32" width="448" height="448" rx="112" fill="url(#haze)"/>
+  <rect x="33.5" y="33.5" width="445" height="445" rx="110.5" fill="none" stroke="url(#rim)" stroke-width="3"/>
+  <path d="M379.70 314.43 A146 146 0 1 1 208.87 129.36 A130 130 0 0 0 379.70 314.43Z" fill="#aab6cc" opacity="0.38" filter="url(#glow)"/>
+  <path d="M379.70 314.43 A146 146 0 1 1 208.87 129.36 A130 130 0 0 0 379.70 314.43Z" fill="url(#moon)"/>
+  <path d="M344 110 C353.28 158.72 353.28 158.72 402 168 C353.28 177.28 353.28 177.28 344 226 C334.72 177.28 334.72 177.28 286 168 C334.72 158.72 334.72 158.72 344 110Z" fill="#f4f6fa"/>
+  <path d="M398 245 C402.32 267.68 402.32 267.68 425 272 C402.32 276.32 402.32 276.32 398 299 C393.68 276.32 393.68 276.32 371 272 C393.68 267.68 393.68 267.68 398 245Z" fill="#c5cddb"/>
+</svg>
