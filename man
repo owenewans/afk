@@ -36,12 +36,13 @@ keys
        esc             interrupt
        tab             show or hide what the agent did
        ctrl+c          clear input, then quit
-       pgup pgdn       scroll
+       pgup pgdn       scroll (also the mouse wheel; hold shift to select
+                       text)
        /               commands: sessions, model, thinking, theme, login,
                        usage, compact, clear
 
        lists open above the input: typing filters, arrows move, enter
-       chooses, esc closes. in sessions, ctrl+r renames a session with the
+       chooses, esc closes. in sessions, r renames a session with the
        model. the model name in the footer takes the colour of the
        thinking level; above high it shines.
 

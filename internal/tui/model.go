@@ -421,6 +421,19 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 
 	case tea.KeyPressMsg:
 		return m.onKey(msg)
+
+	case tea.MouseWheelMsg:
+		if m.conn != connected {
+			return m, nil
+		}
+		d := 3
+		if msg.Button == tea.MouseWheelDown {
+			d = -3
+		}
+		if m.scr == scMenu { // over a list the wheel moves through it
+			return m.move(-d / 3).previewTheme(), nil
+		}
+		return m.scroll(d), nil
 	}
 
 	var cmd tea.Cmd
@@ -655,11 +668,9 @@ func (m Model) onKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		}
 		return m, nil
 	case "pgup":
-		m.off += max(1, m.h/2)
-		return m, nil
+		return m.scroll(max(1, m.h/2)), nil
 	case "pgdown":
-		m.off = max(0, m.off-max(1, m.h/2))
-		return m, nil
+		return m.scroll(-max(1, m.h/2)), nil
 	}
 
 	var cmd tea.Cmd
@@ -667,6 +678,15 @@ func (m Model) onKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	m.fitInput()
 	m.pal = 0
 	return m, cmd
+}
+
+// scroll moves the chat by d lines (up when positive), no further than its
+// first line.
+func (m Model) scroll(d int) Model {
+	n := m.chatHeight()
+	top := max(0, len(m.chatLines(m.off+d+n))-n)
+	m.off = min(max(m.off+d, 0), top)
+	return m
 }
 
 func (m *Model) fitInput() {
@@ -1066,13 +1086,15 @@ func (m Model) onMenuKey(key string, k tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m.move(1).previewTheme(), nil
 	case "tab":
 		return m, nil
-	case "ctrl+r":
-		if mn.kind == "sessions" && mn.cur > 0 && mn.items[mn.cur].id != "new" && mn.items[mn.cur].busy == 0 {
-			mn.items = slices.Clone(mn.items)
-			mn.items[mn.cur].busy = namingMax
-			return m, fire(m.cl, proto.MRegen, proto.IDParams{ID: mn.items[mn.cur].id})
+	case "r": // renames the session; once a filter is typed, r is just a letter
+		if mn.kind == "sessions" && len(m.filter()) == 0 {
+			if mn.cur > 0 && mn.items[mn.cur].id != "new" && mn.items[mn.cur].busy == 0 {
+				mn.items = slices.Clone(mn.items)
+				mn.items[mn.cur].busy = namingMax
+				return m, fire(m.cl, proto.MRegen, proto.IDParams{ID: mn.items[mn.cur].id})
+			}
+			return m, nil
 		}
-		return m, nil
 	case "enter":
 		if mn.kind == "usage" {
 			m.ta.Reset()

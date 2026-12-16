@@ -330,11 +330,19 @@ func TestSessionsGridHoverRenameAndSwitch(t *testing.T) {
 	if mt, ok := r.m.shownMeter(); r.m.menu.items[r.m.menu.cur].id != first || !ok || mt.Turn != 2 {
 		t.Fatalf("the list opens on this session and shows its meter, got %+v", mt)
 	}
-	r.key("ctrl+r")
+	r.key("r")
+	if r.m.ta.Value() != "/sessions " {
+		t.Fatal("r renames, it is not typed")
+	}
 	if r.m.menu.items[r.m.menu.cur].busy == 0 {
 		t.Fatal("r starts a regeneration")
 	}
 	r.until("the name to come back", func(m Model) bool { return m.menu.items[m.menu.cur].busy == 0 || m.scr != scMenu })
+	r.typed("xr") // with a filter typed, r is a letter
+	if r.m.ta.Value() != "/sessions xr" {
+		t.Fatalf("input = %q", r.m.ta.Value())
+	}
+	r.key("backspace", "backspace")
 
 	// leave for a fresh session, then come back to the first one
 	r.key("up")
@@ -606,5 +614,36 @@ func TestUsagePanelOpensAboveTheInputAndCloses(t *testing.T) {
 	r.key("esc")
 	if r.m.scr != scChat || r.m.ta.Value() != "" {
 		t.Fatal("esc closes the panel")
+	}
+}
+
+func TestWheelScrollsTheChatAndStopsAtTheTop(t *testing.T) {
+	m := New(Options{})
+	m.conn, m.w, m.h = connected, 80, 24
+	for i := 0; i < 30; i++ {
+		m.items = append(m.items, item{kind: kNotice, text: fmt.Sprintf("line %d", i)})
+	}
+	wheel := func(b tea.MouseButton) {
+		next, _ := m.Update(tea.MouseWheelMsg{Button: b})
+		m = next.(Model)
+	}
+	if m.View().MouseMode != tea.MouseModeCellMotion {
+		t.Fatal("the wheel must reach the app")
+	}
+	wheel(tea.MouseWheelUp)
+	if m.off != 3 {
+		t.Fatalf("off = %d", m.off)
+	}
+	for i := 0; i < 100; i++ {
+		wheel(tea.MouseWheelUp)
+	}
+	if s := ansi.Strip(m.View().Content); !strings.Contains(s, "line 0") || m.off != 60-m.chatHeight() {
+		t.Fatalf("off = %d, top not shown:\n%s", m.off, s)
+	}
+	for i := 0; i < 100; i++ {
+		wheel(tea.MouseWheelDown)
+	}
+	if m.off != 0 || !strings.Contains(ansi.Strip(m.View().Content), "line 29") {
+		t.Fatalf("off = %d", m.off)
 	}
 }

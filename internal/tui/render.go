@@ -23,22 +23,25 @@ func (m Model) View() tea.View {
 	}
 
 	rule := m.st.accent.Render(strings.Repeat("─", m.w))
-	input := m.inputView()
-	panel := m.panelView()
-
-	// chat, gap, meter, panel, rule, input, rule, footer
-	area := max(1, m.h-(1+1+len(panel)+1+lipgloss.Height(input)+1+1))
 	head := m.header() // pinned: the logo stays on top however far you scroll
-	n := max(1, area-len(head))
+	n := m.chatHeight()
 	rows := append(head, viewWindow(m.chatLines(n+m.off), n, m.off)...)
 	rows = append(rows, "", m.meterLine())
-	rows = append(rows, panel...)
-	rows = append(rows, rule, input, rule, m.footerLine())
+	rows = append(rows, m.panelView()...)
+	rows = append(rows, rule, m.inputView(), rule, m.footerLine())
 
 	v := tea.NewView(strings.Join(m.overlayToasts(rows), "\n"))
 	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion // the wheel scrolls the chat
 	v.WindowTitle = "afk"
 	return v
+}
+
+// chatHeight is how many chat lines fit between the logo and the meter:
+// the rest is gap, meter, panel, rule, input, rule and footer.
+func (m Model) chatHeight() int {
+	area := max(1, m.h-(1+1+len(m.panelView())+1+lipgloss.Height(m.inputView())+1+1))
+	return max(1, area-len(m.header()))
 }
 
 // connView is the centred "no connection" screen. At first launch it is
