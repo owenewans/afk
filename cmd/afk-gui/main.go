@@ -72,11 +72,15 @@ func (a *App) Send(line string) error {
 func main() {
 	app := &App{paths: config.NewPaths()}
 	err := wails.Run(&options.App{
-		Title:            "afk",
-		Width:            1200,
-		Height:           800,
-		MinWidth:         360,
-		MinHeight:        420,
+		Title:     "afk",
+		Width:     1200,
+		Height:    800,
+		MinWidth:  360,
+		MinHeight: 420,
+		// Wails on Linux caps the window at the monitor size when these are
+		// zero, and a capped window cannot be maximised or made fullscreen.
+		MaxWidth:         32767,
+		MaxHeight:        32767,
 		BackgroundColour: options.NewRGB(22, 22, 22),
 		AssetServer:      &assetserver.Options{Assets: gui.Assets()},
 		OnStartup:        func(ctx context.Context) { app.ctx = ctx },
