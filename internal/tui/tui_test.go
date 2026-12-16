@@ -7,6 +7,7 @@ import (
 
 	"context"
 	"encoding/json"
+	"fmt"
 	"github.com/owenewans/afk/internal/oauth"
 	"iter"
 	"net"
@@ -60,7 +61,7 @@ type rig struct {
 	ln    net.Listener
 }
 
-func init() { localTool = false }
+func init() { localTool, animate = false, false }
 
 func newRig(t *testing.T, mutate func(*config.Config)) *rig {
 	t.Helper()
@@ -161,8 +162,12 @@ func (r *rig) key(keys ...string) {
 			kp = tea.KeyPressMsg{Code: tea.KeyRight}
 		case "space":
 			kp = tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
-		case "ctrl+o":
-			kp = tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl}
+		case "tab":
+			kp = tea.KeyPressMsg{Code: tea.KeyTab}
+		case "ctrl+r":
+			kp = tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl}
+		case "backspace":
+			kp = tea.KeyPressMsg{Code: tea.KeyBackspace}
 		case "ctrl+enter":
 			kp = tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModCtrl}
 		case "alt+enter":
@@ -198,8 +203,8 @@ func TestAutoAttachConnectsAndShowsAnEmptySession(t *testing.T) {
 	r := newRig(t, nil)
 	r.settle()
 	s := r.screen()
-	if !strings.Contains(s, "new session") || !strings.Contains(s, "m1") && !strings.Contains(s, "no model") {
-		t.Fatalf("screen:\n%s", s)
+	if strings.Contains(s, "new session") || strings.Contains(s, "~") || !strings.Contains(s, "m1") || strings.Contains(s, "medium") {
+		t.Fatalf("an empty session shows only the model:\n%s", s)
 	}
 }
 
@@ -229,9 +234,13 @@ func TestConversationFlowsFromTheDaemon(t *testing.T) {
 	if !strings.Contains(s, "worked") || !strings.Contains(s, "all done") || strings.Contains(s, "echo from-bash") || strings.Contains(s, "Checking.") {
 		t.Fatalf("collapsed view must show 'worked' and the answer only:\n%s", s)
 	}
-	r.key("ctrl+o")
+	r.key("tab")
 	if s := r.screen(); !strings.Contains(s, "$ echo from-bash") || !strings.Contains(s, "Checking.") {
-		t.Fatalf("ctrl+o must reveal the work:\n%s", s)
+		t.Fatalf("tab must reveal the work:\n%s", s)
+	}
+	r.key("tab")
+	if s := r.screen(); strings.Contains(s, "$ echo from-bash") {
+		t.Fatalf("tab again must fold the work:\n%s", s)
 	}
 
 	// the meter on top is real
@@ -275,16 +284,20 @@ func TestModelPickerAndThinkingLevels(t *testing.T) {
 	r.typed("/model")
 	r.key("enter")
 	r.until("the model menu", func(m Model) bool { return m.scr == scMenu })
-	if s := r.screen(); !strings.Contains(s, "m1") || !strings.Contains(s, "m2") || !strings.Contains(s, "200k ctx") {
+	if s := r.screen(); !strings.Contains(s, "m1") || !strings.Contains(s, "m2") || !strings.Contains(s, "200k") || !strings.Contains(s, "/model") {
 		t.Fatalf("screen:\n%s", r.screen())
 	}
-	r.key("enter") // first model
+	r.typed("2") // the input filters the list
+	if s := r.screen(); strings.Contains(s, "m1") || !strings.Contains(s, "m2") {
+		t.Fatalf("filter:\n%s", s)
+	}
+	r.key("backspace", "up", "enter") // the cursor stayed on m2
 	if r.m.scr != scChat || r.m.pick.model != "m1" {
 		t.Fatalf("pick = %+v", r.m.pick)
 	}
 	r.typed("/thinking")
 	r.key("enter")
-	if s := r.screen(); !strings.Contains(s, "high") || strings.Contains(s, "xhigh") {
+	if s := r.screen(); !strings.Contains(s, "high") || strings.Contains(s, "xhigh") || strings.Contains(s, "medium") {
 		t.Fatalf("thinking levels must follow the model's efforts:\n%s", s)
 	}
 	r.key("esc")
@@ -311,28 +324,31 @@ func TestSessionsGridHoverRenameAndSwitch(t *testing.T) {
 	r.until("the sessions menu", func(m Model) bool { return m.scr == scMenu })
 	t.Log("\n" + r.screen())
 	s := r.screen()
-	if !strings.Contains(s, "new session") || !strings.Contains(s, "fix the parser") || !strings.Contains(s, "idle") {
+	if !strings.Contains(s, "new") || !strings.Contains(s, "fix the parser") || !strings.Contains(s, "now") {
 		t.Fatalf("screen:\n%s", s)
 	}
-	r.key("right")
-	if r.m.menu.items[r.m.menu.cur].id != first || r.m.shownMeter().Turn != 2 {
-		t.Fatalf("hovering the session must show its meter, got %+v", r.m.shownMeter())
+	if mt, ok := r.m.shownMeter(); r.m.menu.items[r.m.menu.cur].id != first || !ok || mt.Turn != 2 {
+		t.Fatalf("the list opens on this session and shows its meter, got %+v", mt)
 	}
-	r.key("r")
+	r.key("ctrl+r")
 	if r.m.menu.items[r.m.menu.cur].busy == 0 {
 		t.Fatal("r starts a regeneration")
 	}
 	r.until("the name to come back", func(m Model) bool { return m.menu.items[m.menu.cur].busy == 0 || m.scr != scMenu })
 
 	// leave for a fresh session, then come back to the first one
-	r.key("left", "enter")
+	r.key("up")
+	if _, ok := r.m.shownMeter(); ok || strings.Contains(r.screen(), "turn") {
+		t.Fatal("hovering new shows no meter")
+	}
+	r.key("enter")
 	if r.m.sid != "" || len(r.m.items) != 0 {
 		t.Fatalf("new session should clear the screen: sid=%q items=%d", r.m.sid, len(r.m.items))
 	}
 	r.typed("/sessions")
 	r.key("enter")
 	r.until("menu", func(m Model) bool { return m.scr == scMenu })
-	r.key("right", "enter")
+	r.key("down", "enter")
 	r.until("the old session", func(m Model) bool { return m.sid == first && len(m.items) >= 3 })
 	if !strings.Contains(r.screen(), "all done") {
 		t.Fatalf("history must be restored:\n%s", r.screen())
@@ -377,18 +393,28 @@ func TestApiKeyLoginFlowAndThreeConfirmations(t *testing.T) {
 	r.key("enter")
 	r.until("the login menu", func(m Model) bool { return m.scr == scMenu })
 	s := r.screen()
-	if !strings.Contains(s, "API") || !strings.Contains(s, "ACCOUNT") || !strings.Contains(s, "Anthropic") {
+	if !strings.Contains(s, "API") || !strings.Contains(s, "Anthropic") || strings.Contains(s, "not set") {
 		t.Fatalf("screen:\n%s", s)
 	}
+	r.typed("claude") // the list is longer than the panel: the filter finds the accounts
+	if s := r.screen(); !strings.Contains(s, "ACCOUNT") || !strings.Contains(s, "Claude") || strings.Contains(s, "Google") {
+		t.Fatalf("filtered:\n%s", s)
+	}
+	for range "claude" {
+		r.key("backspace")
+	}
 
-	// pick Anthropic (first API cell) and paste a key
-	r.moveTo("api:anthropic", "right")
+	// pick Anthropic and paste a key
+	r.moveTo("api:anthropic", "down")
 	r.key("enter")
 	r.typed("sk-test-123")
 	r.key("enter")
 	r.until("saved", func(m Model) bool {
-		return len(m.items) > 0 && strings.Contains(m.items[len(m.items)-1].text, "saved API key")
+		return len(m.toasts) > 0 && m.toasts[len(m.toasts)-1].text == "Anthropic key saved"
 	})
+	if len(r.m.items) != 0 {
+		t.Fatalf("notifications stay out of the chat: %+v", r.m.items)
+	}
 	if c, ok := r.d.Store.Get("anthropic"); !ok || c.Key != "sk-test-123" {
 		t.Fatalf("stored = %+v %v", c, ok)
 	}
@@ -406,7 +432,7 @@ func TestApiKeyLoginFlowAndThreeConfirmations(t *testing.T) {
 	r.key("enter")
 	r.typed("yes")
 	r.key("enter")
-	if r.m.menu.note == "" || r.m.menu.stage != "" {
+	if r.m.menu.stage != "" || len(r.m.toasts) == 0 || !r.m.toasts[len(r.m.toasts)-1].bad {
 		t.Fatal("a wrong word must cancel")
 	}
 	r.key("enter")
@@ -428,7 +454,7 @@ func TestApiKeyLoginFlowAndThreeConfirmations(t *testing.T) {
 	}
 	resp.Body.Close()
 	r.until("signed in", func(m Model) bool {
-		return m.scr == scChat && len(m.items) > 0 && strings.Contains(m.items[len(m.items)-1].text, "signed in to openai")
+		return m.scr == scChat && len(m.toasts) > 0 && m.toasts[len(m.toasts)-1].text == "Signed in to ChatGPT"
 	})
 	if c, ok := r.d.Store.Get("openai-codex"); !ok || c.Access != "CA" || c.Type != "oauth" {
 		t.Fatalf("stored = %+v %v", c, ok)
@@ -442,8 +468,7 @@ func TestEscapeCancelsPendingSignIn(t *testing.T) {
 	r.typed("/login")
 	r.key("enter")
 	r.until("menu", func(m Model) bool { return m.scr == scMenu })
-	r.moveTo("acc:openai", "down")
-	r.moveTo("acc:anthropic", "right")
+	r.moveTo("acc:anthropic", "down")
 	r.key("enter")
 	for _, w := range []string{"YES", "SURE", "100%"} {
 		r.typed(w)
@@ -451,8 +476,8 @@ func TestEscapeCancelsPendingSignIn(t *testing.T) {
 	}
 	r.until("link", func(m Model) bool { return m.menu.stage == "oauth" && m.menu.url != "" })
 	r.key("esc")
-	if r.m.menu.stage != "" || r.m.menu.url != "" {
-		t.Fatal("esc must leave the sign-in")
+	if r.m.menu.stage != "" || r.m.menu.url != "" || r.m.ta.Value() != "/login " {
+		t.Fatal("esc must leave the sign-in for the list")
 	}
 }
 
@@ -479,9 +504,9 @@ func TestThemeGrid(t *testing.T) {
 	r.typed("/theme")
 	r.key("enter")
 	t.Log("\n" + r.screen())
-	r.key("right")
-	if r.m.th.Name != "light" && r.m.menu.items[r.m.menu.cur].id != "light" {
-		t.Fatal("right should move to the next theme")
+	r.key("down")
+	if r.m.th.Name != "light" {
+		t.Fatal("down previews the next theme")
 	}
 	r.key("enter")
 	if r.m.th.Name != "light" || r.m.scr != scChat {
@@ -525,5 +550,61 @@ func TestItemsFromMessages(t *testing.T) {
 	}
 	if k := items[1].kids[0]; k.text != "ls" || strings.Join(k.out, "|") != "file" {
 		t.Fatalf("bash item = %+v", k)
+	}
+}
+
+func TestExpandedWorkShowsAllOutput(t *testing.T) {
+	m := New(Options{})
+	m.w = 40
+	var out []string
+	for i := 0; i < 20; i++ {
+		out = append(out, fmt.Sprintf("line %d", i))
+	}
+	out = append(out, strings.Repeat("x", 70))
+	lines := m.kidLines(item{kind: kBash, text: "ls", out: out})
+	s := ansi.Strip(strings.Join(lines, "\n"))
+	if len(lines) != 1+20+3 || strings.Contains(s, "more") || strings.Contains(s, "…") || strings.Count(s, "x") != 70 {
+		t.Fatalf("output must not be cut:\n%s", s)
+	}
+}
+
+func TestThinkingLevelColoursTheModel(t *testing.T) {
+	m := New(Options{})
+	seen := map[string]bool{}
+	for _, lv := range []string{"off", "minimal", "low", "medium", "high"} {
+		a := m.levelText(lv, "opus")
+		m.spin += 7
+		if a != m.levelText(lv, "opus") {
+			t.Fatalf("%s must be steady", lv)
+		}
+		if seen[a] {
+			t.Fatalf("%s has the colour of a lower level", lv)
+		}
+		seen[a] = true
+	}
+	for _, lv := range []string{"xhigh", "max"} {
+		a := m.levelText(lv, "opus")
+		m.spin += 7
+		if a == m.levelText(lv, "opus") {
+			t.Fatalf("%s must shine", lv)
+		}
+	}
+}
+
+func TestUsagePanelOpensAboveTheInputAndCloses(t *testing.T) {
+	r := newRig(t, nil)
+	r.settle()
+	r.typed("/usage")
+	r.key("enter")
+	if r.m.scr != scMenu || r.m.menu.kind != "usage" || r.m.ta.Value() != "/usage " {
+		t.Fatalf("usage opens at once, while it loads:\n%s", r.screen())
+	}
+	r.until("limits", func(m Model) bool { return len(m.menu.items) > 0 && m.menu.items[0].busy == 0 })
+	if s := r.screen(); strings.Contains(s, "fetching") || !strings.Contains(s, "no subscription signed in") && !strings.Contains(s, "%") {
+		t.Fatalf("screen:\n%s", s)
+	}
+	r.key("esc")
+	if r.m.scr != scChat || r.m.ta.Value() != "" {
+		t.Fatal("esc closes the panel")
 	}
 }

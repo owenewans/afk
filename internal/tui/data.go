@@ -37,6 +37,7 @@ var commands = []command{
 	{"/theme", "change theme"},
 	{"/compact", "ask the model to compact its context"},
 	{"/sessions", "switch to another session"},
+	{"/usage", "subscription limits"},
 	{"/clear", "clear the screen"},
 }
 
@@ -56,8 +57,10 @@ type menuItem struct {
 	id, label, hint string
 	icon            string // a glyph, already resolved
 	header          bool
-	meter           *agent.Meter // shown in the top line while hovered (sessions)
-	busy            int          // >0: a name is being generated, ticks left
+	raw             string       // a ready line that is shown, never selected
+	active          bool         // configured (login)
+	meter           *agent.Meter // shown in the meter line while hovered (sessions)
+	busy            int          // >0: shimmering, ticks left
 }
 
 func plainMenu(ss ...string) []menuItem {

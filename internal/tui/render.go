@@ -10,6 +10,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/owenewans/afk/internal/proto"
 )
 
 func (m Model) View() tea.View {
@@ -19,52 +21,21 @@ func (m Model) View() tea.View {
 	if m.conn != connected {
 		return m.connView()
 	}
-	// lists take the whole screen: no input, rules or footer. Only the
-	// sessions grid keeps the meter, which shows the hovered session.
-	if m.scr == scMenu && m.menu.stage != "apikey" {
-		area := m.h
-		var tail []string
-		if m.menu.kind == "sessions" {
-			tail = []string{"", m.meterLine()}
-			area -= len(tail)
-		}
-		block, cur := m.menuBlock()
-		lines := strings.Split(padBlock(block), "\n")
-		if len(lines) > area { // a long list scrolls with the cursor
-			start := min(max(cur-area/2, 0), len(lines)-area)
-			lines = lines[start : start+area]
-		}
-		rows := strings.Split(lipgloss.Place(m.w, area, lipgloss.Center, lipgloss.Center, strings.Join(lines, "\n")), "\n")
-		v := tea.NewView(strings.Join(append(rows, tail...), "\n"))
-		v.AltScreen = true
-		v.WindowTitle = "afk"
-		return v
-	}
 
 	rule := m.st.accent.Render(strings.Repeat("─", m.w))
 	input := m.inputView()
-	pal := m.paletteLines()
+	panel := m.panelView()
 
-	// gap, meter, rule, input, rule, footer
-	area := max(1, m.h-(1+1+1+lipgloss.Height(input)+1+1+len(pal)))
+	// chat, gap, meter, panel, rule, input, rule, footer
+	area := max(1, m.h-(1+1+len(panel)+1+lipgloss.Height(input)+1+1))
+	head := m.header() // pinned: the logo stays on top however far you scroll
+	n := max(1, area-len(head))
+	rows := append(head, viewWindow(m.chatLines(n+m.off), n, m.off)...)
+	rows = append(rows, "", m.meterLine())
+	rows = append(rows, panel...)
+	rows = append(rows, rule, input, rule, m.footerLine())
 
-	var rows []string
-	if m.scr == scMenu {
-		block, cur := m.menuBlock()
-		lines := strings.Split(padBlock(block), "\n")
-		if len(lines) > area { // a long list scrolls with the cursor
-			start := min(max(cur-area/2, 0), len(lines)-area)
-			lines = lines[start : start+area]
-		}
-		rows = strings.Split(lipgloss.Place(m.w, area, lipgloss.Center, lipgloss.Center, strings.Join(lines, "\n")), "\n")
-	} else {
-		head := m.header() // pinned: the logo stays on top however far you scroll
-		rows = append(head, viewWindow(m.chatLines(), max(1, area-len(head)), m.off)...)
-	}
-	rows = append(rows, pal...)
-	rows = append(rows, "", m.meterLine(), rule, input, rule, m.footerLine())
-
-	v := tea.NewView(strings.Join(rows, "\n"))
+	v := tea.NewView(strings.Join(m.overlayToasts(rows), "\n"))
 	v.AltScreen = true
 	v.WindowTitle = "afk"
 	return v
@@ -131,9 +102,9 @@ func (m Model) shimmer(s string) string {
 
 func (m Model) meterLine() string {
 	st := m.st
-	mt := m.shownMeter()
-	if m.sid == "" && !(m.scr == scMenu && m.menu.kind == "sessions") {
-		return " " + st.dim.Render("new session")
+	mt, ok := m.shownMeter()
+	if !ok {
+		return ""
 	}
 	pctStyle := st.dim
 	switch pct := mt.Pct(); {
@@ -168,27 +139,56 @@ func tok(n int) string {
 	return fmt.Sprint(n)
 }
 
+// footerLine is the session name on the left and the model on the right,
+// coloured by its thinking level.
 func (m Model) footerLine() string {
-	name := m.info.Model
-	if name == "" {
-		name = m.pick.model
-	}
-	if name == "" {
-		name = "no model"
-	}
-	left := m.st.dim.Render("~")
+	var left, right string
 	if m.info.Name != "" {
 		left = m.st.dim.Render(m.info.Name)
 	}
-	right := m.st.dim.Render(name + "  " + m.thinkingNow())
+	_, name, _ := strings.Cut(m.modelKey(), "/")
+	if name == "" {
+		right = m.st.dim.Render("no model")
+	} else {
+		right = m.levelText(m.thinkingNow(), name)
+	}
 	gap := max(1, m.w-2-lipgloss.Width(left)-lipgloss.Width(right))
 	return " " + left + strings.Repeat(" ", gap) + right
 }
 
-func (m Model) inputView() string {
-	if m.scr == scMenu && m.menu.stage == "" {
-		return strings.TrimSuffix(strings.Repeat(" \n", inputMin), "\n")
+var levelRank = map[string]int{"off": 0, "minimal": 1, "low": 2, "medium": 3, "high": 4, "xhigh": 5, "max": 6}
+
+// levelText colours s by a thinking level: from dim (off) to accent (high).
+// Above high a light runs through it.
+func (m Model) levelText(level, s string) string { return m.levelTextFaded(level, s, 0, false) }
+
+// levelTextFaded is levelText pulled towards the background by fade.
+func (m Model) levelTextFaded(level, s string, fade float64, bold bool) string {
+	paint := func(c, s string) string {
+		return lipgloss.NewStyle().Foreground(lipgloss.Color(mix(c, m.th.Bg, fade))).Bold(bold).Render(s)
 	}
+	r, ok := levelRank[level]
+	if !ok {
+		return paint(m.th.Fg, s)
+	}
+	if r <= levelRank["high"] {
+		return paint(mix(m.th.Dim, m.th.Accent, []float64{0, .3, .55, .78, 1}[r]), s)
+	}
+	glow, speed, gap := m.th.Fg, 0.35, 10.0
+	if r > levelRank["xhigh"] {
+		glow, speed, gap = mix(m.th.Fg, m.th.Warn, .45), 0.55, 4
+	}
+	rs := []rune(s)
+	pos := math.Mod(float64(m.spin)*speed, float64(len(rs))+gap) - gap/2
+	var b strings.Builder
+	for i, c := range rs {
+		d := float64(i) - pos
+		b.WriteString(paint(mix(m.th.Accent, glow, math.Exp(-d*d/4)), string(c)))
+	}
+	return b.String()
+}
+
+func (m Model) inputView() string {
 	lines := strings.Split(m.ta.View(), "\n")
 	for i := range lines {
 		lines[i] = " " + lines[i]
@@ -226,49 +226,59 @@ func (m Model) header() []string {
 	return append(out, "")
 }
 
-func (m Model) chatLines() []string {
-	st := m.st
-	var lines []string
-	for i, it := range m.items {
-		switch it.kind {
-		case kUser:
-			lines = append(lines, "")
-			w := m.wrap(it.text, 2)
-			w[0] = " " + st.accent.Render("›") + " " + st.bold.Render(strings.TrimLeft(w[0], " "))
-			for j := 1; j < len(w); j++ {
-				w[j] = st.bold.Render(w[j])
-			}
-			lines = append(lines, w...)
+// chatLines renders the chat from the newest item back until it has need
+// lines (or the whole chat): long sessions cost no more than a screenful.
+func (m Model) chatLines(need int) []string {
+	var parts [][]string
+	total := 0
+	for i := len(m.items) - 1; i >= 0 && total < need; i-- {
+		l := m.itemLines(i)
+		parts = append(parts, l)
+		total += len(l)
+	}
+	lines := make([]string, 0, total)
+	for i := len(parts) - 1; i >= 0; i-- {
+		lines = append(lines, parts[i]...)
+	}
+	return lines
+}
 
-		case kWork:
-			lines = append(lines, "")
-			if m.running && i == m.workIdx {
-				lines = append(lines, " "+m.shimmer("working"))
-			} else {
-				lines = append(lines, " "+st.dim.Render("worked "+dur(it.secs)))
-			}
-			if m.expand {
-				for _, k := range it.kids {
-					lines = append(lines, m.kidLines(k)...)
-				}
-			}
-
-		case kAssistant:
-			lines = append(lines, "")
-			md := m.markdown(it.text, m.w-2)
-			if m.running && i == len(m.items)-1 {
-				lines = append(lines, m.renderMD(md, 12)...)
-			} else {
-				lines = append(lines, m.renderMD(md, 0)...)
-			}
-
-		case kNotice:
-			lines = append(lines, "", " "+st.dim.Render(it.text))
-
-		case kError:
-			lines = append(lines, "")
-			lines = append(lines, styleAll(m.wrap(it.text, 0), st.danger)...)
+func (m Model) itemLines(i int) []string {
+	st, it := m.st, m.items[i]
+	lines := []string{""}
+	switch it.kind {
+	case kUser:
+		bar := fgc(mix(m.th.Bg, m.th.Accent, 0.55)).Render("▌")
+		for _, l := range m.wrap(it.text, 2) {
+			lines = append(lines, " "+bar+" "+st.bold.Render(strings.TrimLeft(l, " ")))
 		}
+
+	case kWork:
+		if m.running && i == m.workIdx {
+			lines = append(lines, " "+m.shimmer("working"))
+		} else {
+			lines = append(lines, " "+st.dim.Render("worked "+dur(it.secs)))
+		}
+		if m.reveal > 0 {
+			lines = append(lines, m.workLines(it, m.reveal)...)
+		}
+
+	case kAssistant:
+		md := m.markdown(it.text, m.w-2)
+		if m.running && i == len(m.items)-1 {
+			lines = append(lines, m.renderMD(md, 12)...)
+		} else {
+			lines = append(lines, m.renderMD(md, 0)...)
+		}
+
+	case kNotice:
+		lines = append(lines, " "+st.dim.Render(it.text))
+
+	case kError:
+		lines = append(lines, styleAll(m.wrap(it.text, 0), st.danger)...)
+
+	default:
+		return nil
 	}
 	return lines
 }
@@ -280,6 +290,29 @@ func dur(s float64) string {
 	return fmt.Sprintf("%dm%02ds", int(s)/60, int(s)%60)
 }
 
+// workLines is what the agent did in a turn, at most n lines of it.
+func (m Model) workLines(it item, n int) []string {
+	var out []string
+	for _, k := range it.kids {
+		if len(out) >= n {
+			break
+		}
+		out = append(out, m.kidLines(k)...)
+	}
+	return out[:min(n, len(out))]
+}
+
+// kidLineMax is the length of the longest expanded turn.
+func (m Model) kidLineMax() int {
+	n := 0
+	for _, it := range m.items {
+		if it.kind == kWork {
+			n = max(n, len(m.workLines(it, revealAll)))
+		}
+	}
+	return n
+}
+
 // kidLines is one thing the agent did, shown when the work is expanded.
 func (m Model) kidLines(k item) []string {
 	st := m.st
@@ -288,143 +321,271 @@ func (m Model) kidLines(k item) []string {
 		return styleAll(m.wrap(k.text, 3), st.dim.Italic(true))
 	case kNarr:
 		return styleAll(m.wrap(k.text, 3), st.dim)
-	case kBash:
-		out := []string{"   " + st.accent.Render("$") + " " + st.fg.Render(ansi.Truncate(strings.ReplaceAll(k.text, "\n", " "), m.w-8, "…"))}
-		const maxOut = 6
+	case kBash: // all of it: the command and its whole output, long lines wrapped
+		var out []string
+		for i, l := range m.hardwrap(strings.Split(k.text, "\n"), 8) {
+			lead := "     "
+			if i == 0 {
+				lead = "   " + st.accent.Render("$") + " "
+			}
+			out = append(out, lead+st.fg.Render(l))
+		}
 		if k.out == nil {
 			out = append(out, "     "+m.shimmer("running"))
 		}
-		for j, l := range k.out {
-			if j == maxOut {
-				out = append(out, "     "+st.dim.Render(fmt.Sprintf("… %d more", len(k.out)-maxOut)))
-				break
-			}
-			out = append(out, "     "+st.dim.Render(ansi.Truncate(l, m.w-6, "…")))
+		for _, l := range m.hardwrap(k.out, 6) {
+			out = append(out, "     "+st.dim.Render(l))
 		}
 		return out
 	}
 	return nil
 }
 
-// ---- palette and menus -----------------------------------------------------
-
-func (m Model) paletteLines() []string {
-	matches := m.paletteMatches()
-	if len(matches) == 0 || m.scr != scChat {
-		return nil
-	}
+// hardwrap breaks lines that do not fit the screen less margin.
+func (m Model) hardwrap(lines []string, margin int) []string {
 	var out []string
-	for i, c := range matches {
-		name := fmt.Sprintf("%-11s", c.name)
-		if i == m.pal {
-			out = append(out, " "+m.st.accent.Render("› "+name)+m.st.fg.Render(c.hint))
-		} else {
-			out = append(out, "   "+m.st.dim.Render(name+c.hint))
-		}
+	for _, l := range lines {
+		l = strings.ReplaceAll(l, "\t", "    ")
+		out = append(out, strings.Split(ansi.Hardwrap(l, max(10, m.w-margin), true), "\n")...)
 	}
 	return out
 }
 
-// menuBlock is the content of a picker (View centres it) and the line the
-// cursor is on, so a long list can scroll.
-func (m Model) menuBlock() (string, int) {
+// ---- panel: the palette and lists slide up above the input ----------------
+
+// panelLines is what the panel holds: an open list or the command palette.
+func (m Model) panelLines() []string {
+	if m.scr == scMenu {
+		return m.menuLines()
+	}
+	return m.paletteLines()
+}
+
+// panelView is the part of the panel on screen: its top lines while it slides
+// up, and the last content while it slides back down.
+func (m Model) panelView() []string {
+	lines := m.panelLines()
+	switch {
+	case !animate:
+		return lines
+	case len(lines) == 0:
+		lines = m.ghost
+	}
+	return lines[:min(m.panelH, len(lines))]
+}
+
+// row is one panel line: the label, then its hint. Rows under a header are
+// indented below it.
+func (m Model) row(label, hint string, indent bool, labelW int) string {
+	lead := " "
+	if indent {
+		lead = "   "
+	}
+	pad := strings.Repeat(" ", max(0, labelW-lipgloss.Width(label)))
+	return ansi.Truncate(lead+label+pad+"  "+hint, m.w, "")
+}
+
+func (m Model) paletteLines() []string {
+	var out []string
+	for i, c := range m.paletteMatches() {
+		name := m.st.fg.Render(c.name)
+		if i == m.pal {
+			name = m.st.accent.Bold(true).Render(c.name)
+		}
+		out = append(out, m.row(name, m.st.dim.Render(c.hint), false, 10))
+	}
+	return out
+}
+
+// menuLines is the open list (the part around the cursor) or a sign-in step.
+func (m Model) menuLines() []string {
 	mn, st := m.menu, m.st
-	title := st.dim.Render(mn.title)
+	w := max(20, m.w-4)
+	text := func(s string, style lipgloss.Style) []string {
+		var out []string
+		for _, l := range strings.Split(ansi.Wrap(s, min(72, w), ""), "\n") {
+			out = append(out, "   "+style.Render(l))
+		}
+		return out
+	}
 
 	switch mn.stage {
 	case "apikey":
-		return lipgloss.JoinVertical(lipgloss.Left, title, "",
-			st.fg.Render("Paste your "+strings.TrimPrefix(mn.target, "api:")+" API key")), 0
-
+		return text("Paste your "+m.menuLabel(mn.target)+" API key", st.fg)
 	case "oauth":
-		w := min(70, m.w-4)
 		if mn.url == "" {
-			return lipgloss.JoinVertical(lipgloss.Left, title, "", st.dim.Render("starting")), 0
+			return []string{"   " + m.shimmer("starting")}
 		}
-		parts := []string{title, "", st.fg.Render("Link copied, paste it in your browser"), "", lipgloss.NewStyle().Width(w).Render(st.accent.Render(mn.url))}
+		out := text("Link copied, paste it in your browser", st.fg)
+		link := st.accent.Hyperlink(mn.url)
+		for _, l := range strings.Split(ansi.Hardwrap(mn.url, w, false), "\n") {
+			out = append(out, "   "+link.Render(l))
+		}
 		if mn.code != "" {
-			parts = append(parts, "", st.fg.Render("and enter "), st.accent.Bold(true).Render(mn.code))
+			out = append(out, "   "+st.fg.Render("and enter ")+st.accent.Bold(true).Render(mn.code))
 		}
-		return lipgloss.JoinVertical(lipgloss.Left, parts...), 0
-
+		return out
 	case "confirm":
-		name := strings.TrimPrefix(mn.target, "acc:")
-		text := "Signing in to " + name + " with a subscription uses that vendor's own client identity. " +
-			"This may violate the provider's terms of service and the account can be suspended."
+		out := text("Signing in to "+m.menuLabel(mn.target)+" with a subscription uses that vendor's own client identity. "+
+			"This may violate the provider's terms of service and the account can be suspended.", st.fg)
 		prompts := []string{"Type YES to continue", "Type SURE", "Type 100% to sign in"}
-		return lipgloss.JoinVertical(lipgloss.Left, title, "",
-			lipgloss.NewStyle().Width(min(60, m.w-4)).Render(text), "", st.warn.Render(prompts[mn.confirm])), 0
+		return append(out, "   "+st.warn.Render(prompts[mn.confirm]))
 	}
 
-	lines := []string{title}
-	curLine := 0
-	for _, row := range m.gridRows() {
-		if row.header != "" {
-			lines = append(lines, "", st.dim.Render(row.header))
-			continue
+	vis := m.visible()
+	labelW, indent := 0, false
+	for _, it := range mn.items {
+		indent = indent || it.header
+		if !it.header && it.raw == "" {
+			labelW = max(labelW, lipgloss.Width(m.itemLabel(it)))
 		}
-		lines = append(lines, "")
-		var top, bottom []string
-		for _, idx := range row.cells {
-			if idx == mn.cur {
-				curLine = len(lines)
-			}
-			t, b := m.cell(mn.items[idx], idx == mn.cur)
-			top, bottom = append(top, t), append(bottom, b)
-		}
-		lines = append(lines, strings.Join(top, ""), strings.Join(bottom, ""))
 	}
-	if mn.note != "" {
-		lines = append(lines, "", st.warn.Render(mn.note))
+	labelW = min(labelW, max(10, m.w/2))
+	n := m.panelMax()
+	top := min(mn.top, max(0, len(vis)-n))
+	var out []string
+	for _, i := range vis[top:min(len(vis), top+n)] {
+		out = append(out, m.menuRow(mn.items[i], i == mn.cur, indent, labelW))
 	}
-	return strings.Join(lines, "\n"), curLine
+	return out
 }
 
-// cell draws one grid cell: two lines, a thin accent bar marks the selection.
-func (m Model) cell(it menuItem, sel bool) (string, string) {
+func (m Model) itemLabel(it menuItem) string {
+	if it.icon != "" {
+		return it.icon + " " + it.label
+	}
+	return it.label
+}
+
+func (m Model) menuRow(it menuItem, sel, indent bool, labelW int) string {
 	st := m.st
-	bar := " "
-	if sel {
-		bar = st.accent.Render("▎")
-	}
-	icon := ""
-	if it.icon != "" {
-		icon = it.icon + " "
-	}
-	var name string
 	switch {
+	case it.raw != "":
+		return it.raw
+	case it.header:
+		return " " + st.dim.Render(it.label)
+	}
+	label := ansi.Truncate(m.itemLabel(it), labelW, "…")
+	switch {
+	case it.busy > 0 && m.menu.kind == "sessions":
+		label = m.shimmer("naming")
 	case it.busy > 0:
-		name = m.shimmer("naming")
+		label = m.shimmer(label)
+	case m.menu.kind == "thinking" && sel:
+		label = m.levelTextFaded(it.id, label, 0, true)
+	case m.menu.kind == "thinking":
+		label = m.levelTextFaded(it.id, label, 0.5, false)
 	case sel:
-		name = st.accent.Bold(true).Render(ansi.Truncate(icon+it.label, m.cellW()-3, "…"))
+		label = st.accent.Bold(true).Render(label)
+	case m.menu.kind == "login" && !it.active:
+		label = st.dim.Render(label)
+	case m.menu.kind == "login":
+		label = st.bold.Render(label)
 	default:
-		name = st.fg.Render(ansi.Truncate(icon+it.label, m.cellW()-3, "…"))
+		label = st.fg.Render(label)
 	}
-	indent := ""
-	if it.icon != "" {
-		indent = "  "
-	}
-	sub := st.dim.Render(indent + it.hint)
+	hint := st.dim.Render(it.hint)
 	if m.menu.kind == "theme" {
 		t := themeByName(it.id)
-		sub = fgc(t.Accent).Render("▆▆ ") + fgc(t.Ok).Render("▆▆ ") + fgc(t.Warn).Render("▆▆ ") + fgc(t.Danger).Render("▆▆")
+		hint = fgc(t.Accent).Render("▆▆ ") + fgc(t.Ok).Render("▆▆ ") + fgc(t.Warn).Render("▆▆ ") + fgc(t.Danger).Render("▆▆")
 	}
-	pad := func(s string) string {
-		return bar + " " + s + strings.Repeat(" ", max(0, m.cellW()-2-lipgloss.Width(s)))
-	}
-	return pad(name), pad(sub)
+	return m.row(label, hint, indent, labelW)
 }
 
-// padBlock right-pads every line to the widest one, so a block centred as a
-// whole keeps its left edge straight.
-func padBlock(s string) string {
-	lines := strings.Split(s, "\n")
-	w := 0
-	for _, l := range lines {
-		w = max(w, lipgloss.Width(l))
+// usageItems turns provider limits into ready lines.
+func (m Model) usageItems(us []proto.UsageInfo) []menuItem {
+	st := m.st
+	lw := 0
+	for _, u := range us {
+		for _, w := range u.Windows {
+			lw = max(lw, lipgloss.Width(w.Label))
+		}
 	}
-	for i, l := range lines {
-		lines[i] = l + strings.Repeat(" ", w-lipgloss.Width(l))
+	var out []menuItem
+	for _, u := range us {
+		head := " " + st.fg.Render(u.Name)
+		if u.Plan != "" {
+			head += "  " + st.dim.Render(u.Plan)
+		}
+		out = append(out, menuItem{raw: head})
+		if u.Error != "" {
+			out = append(out, menuItem{raw: "   " + st.danger.Render(ansi.Truncate(u.Error, m.w-4, "…"))})
+			continue
+		}
+		for _, w := range u.Windows {
+			line := "   " + st.dim.Render(w.Label+strings.Repeat(" ", lw-lipgloss.Width(w.Label)))
+			if w.UsedPct >= 0 {
+				pct := st.fg
+				switch {
+				case w.UsedPct >= 90:
+					pct = st.danger
+				case w.UsedPct >= 70:
+					pct = st.warn
+				}
+				line += "  " + pct.Render(fmt.Sprintf("%3.0f%%", w.UsedPct))
+			}
+			if w.Limit > 0 {
+				used := amount(w.Used, "")
+				if w.Unit == "$" {
+					used = amount(w.Used, "$")
+				}
+				line += "  " + st.dim.Render(used+"/"+amount(w.Limit, w.Unit))
+			} else if w.Used > 0 || w.UsedPct < 0 {
+				line += "  " + st.dim.Render(amount(w.Used, w.Unit))
+			}
+			if w.Resets > 0 {
+				line += "  " + st.dim.Render("resets "+until(w.Resets))
+			}
+			out = append(out, menuItem{raw: line})
+		}
 	}
-	return strings.Join(lines, "\n")
+	if len(out) == 0 {
+		out = []menuItem{{raw: "   " + st.dim.Render("no subscription signed in")}}
+	}
+	return out
+}
+
+func amount(v float64, unit string) string {
+	n := strconv.FormatFloat(v, 'f', -1, 64)
+	if v != math.Trunc(v) {
+		n = fmt.Sprintf("%.2f", v)
+	}
+	if unit == "$" {
+		return "$" + n
+	}
+	if unit != "" {
+		return n + " " + unit
+	}
+	return n
+}
+
+// ---- notifications ---------------------------------------------------------
+
+// overlayToasts draws notifications over the top right corner; they slide in
+// from the edge and slide back out.
+func (m Model) overlayToasts(rows []string) []string {
+	for i, t := range m.toasts {
+		if i >= len(rows) {
+			break
+		}
+		edge := m.st.ok
+		if t.bad {
+			edge = m.st.danger
+		}
+		tint := mix(m.th.Bg, m.th.Fg, 0.08)
+		s := edge.Background(lipgloss.Color(tint)).Render("▌") +
+			m.st.fg.Background(lipgloss.Color(tint)).Render(" "+ansi.Truncate(t.text, m.w-8, "…")+" ")
+		vis := lipgloss.Width(s)
+		if animate {
+			if k := min(t.age, toastLife-1-t.age); k < toastSlide {
+				x := float64(k+1) / toastSlide
+				vis = int(math.Round(float64(vis) * (1 - (1-x)*(1-x))))
+			}
+		}
+		s = ansi.Truncate(s, vis, "")
+		col := max(0, m.w-1-vis)
+		left := ansi.Truncate(rows[i], col, "")
+		rows[i] = left + strings.Repeat(" ", max(0, col-lipgloss.Width(left))) + s
+	}
+	return rows
 }

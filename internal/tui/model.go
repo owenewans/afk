@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -41,11 +42,17 @@ const (
 )
 
 const (
-	inputMin  = 3 // the field scrolls once the text outgrows inputMax
-	inputMax  = 8
-	tickEvery = 40 * time.Millisecond
-	namingMax = 1500 // ticks (~60s) before a naming spinner gives up
+	inputMin   = 1 // the field grows with the text up to inputMax, then scrolls
+	inputMax   = 8
+	tickEvery  = 40 * time.Millisecond
+	namingMax  = 1500 // ticks (~60s) before a naming spinner gives up
+	toastLife  = 90   // ticks (~3.6s) a notification stays
+	toastSlide = 6    // ticks a notification takes to slide in or out
+	revealAll  = 1 << 30
 )
+
+// animate is off in tests, which look at final frames.
+var animate = true
 
 // messages
 type (
@@ -61,8 +68,12 @@ type (
 	closedMsg   struct{ cl *rpc.Client }
 	sessionsMsg []proto.SessionInfo
 	modelsMsg   []proto.ProviderModels
-	authMsg     []proto.AuthProvider
-	oauthMsg    struct {
+	usageMsg    struct {
+		list []proto.UsageInfo
+		err  error
+	}
+	authMsg  []proto.AuthProvider
+	oauthMsg struct {
 		login string
 		res   proto.OAuthStartResult
 		err   error
@@ -83,18 +94,23 @@ type (
 )
 
 type menuState struct {
-	kind  string // login | model | thinking | theme | sessions
-	title string
+	kind  string // login | model | thinking | theme | sessions | usage
+	cmd   string // the command that opened it: the input reads "cmd filter"
 	items []menuItem
-	cur   int
-	cw    int // cell width
+	cur   int // -1 when nothing matches the filter
+	top   int // first shown line of a long list
 	// login sub-flow
 	stage   string // "" | apikey | confirm | oauth
 	url     string // oauth: where to sign in
 	code    string // oauth: device code to enter there
 	target  string
 	confirm int
-	note    string
+}
+
+type toast struct {
+	text string
+	bad  bool
+	age  int // ticks
 }
 
 type Model struct {
@@ -108,11 +124,15 @@ type Model struct {
 
 	items  []item
 	expand bool // show what the agent does instead of just "working"
+	reveal int  // work lines shown per turn: grows to revealAll when expanding, shrinks to 0
 	off    int  // lines scrolled up from the bottom
 
-	scr  screen
-	menu menuState
-	pal  int // palette cursor
+	scr    screen
+	menu   menuState
+	pal    int      // palette cursor
+	panelH int      // panel lines on screen; follows the content, animated
+	ghost  []string // the last panel content, shown while it slides away
+	toasts []toast
 
 	// daemon connection
 	conn     connState
@@ -253,8 +273,16 @@ func (m Model) needsTick() bool {
 	if m.ticking {
 		return false
 	}
-	if m.conn != connected || m.running {
+	if m.conn != connected || m.running || len(m.toasts) > 0 {
 		return true // the logo bubbles while there is no connection or the agent works
+	}
+	if levelRank[m.thinkingNow()] > levelRank["high"] || m.scr == scMenu && m.menu.kind == "thinking" {
+		return true // the model name shines
+	}
+	if animate {
+		if m.panelH != len(m.panelLines()) || m.revealing() {
+			return true
+		}
 	}
 	if m.scr == scMenu {
 		for _, it := range m.menu.items {
@@ -268,6 +296,9 @@ func (m Model) needsTick() bool {
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m, cmd := m.update(msg)
+	if lines := m.panelLines(); len(lines) > 0 {
+		m.ghost = lines
+	}
 	if m.needsTick() {
 		m.ticking = true
 		cmd = tea.Batch(cmd, tick())
@@ -288,7 +319,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		if m.conn == connecting {
 			m.connWait++
 		}
-		m = m.tickBusy()
+		m = m.tickBusy().tickPanel().tickReveal().tickToasts()
 		return m, nil
 
 	case connMsg:
@@ -319,16 +350,34 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 
 	case sessionsMsg:
 		m.sessions = msg
-		m.menu = menuState{kind: "sessions", title: "sessions", items: m.sessionItems(), cw: 30}
-		m.scr = scMenu
+		if m.waiting("/sessions") {
+			m = m.openMenu("sessions", "/sessions", m.sessionItems(), m.sid)
+		}
 		return m, nil
 
 	case modelsMsg:
-		m = m.openModelMenu(msg)
+		if m.waiting("/model") {
+			m = m.openModelMenu(msg)
+		}
 		return m, nil
 
 	case authMsg:
-		m = m.openLoginMenu(msg)
+		if m.waiting("/login") {
+			m = m.openLoginMenu(msg)
+		}
+		return m, nil
+
+	case usageMsg:
+		if m.scr != scMenu || m.menu.kind != "usage" {
+			return m, nil
+		}
+		if msg.err != nil {
+			m.ta.Reset()
+			m.fitInput()
+			m.notify(msg.err.Error(), true)
+			return m.closeMenu()
+		}
+		m.menu.items, m.menu.top = m.usageItems(msg.list), 0
 		return m, nil
 
 	case attachedMsg:
@@ -354,22 +403,20 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		return m, nil
 
 	case oauthMsg:
-		if m.menu.stage != "oauth" || strings.TrimPrefix(m.menu.target, "acc:") != msg.login {
+		if m.scr != scMenu || m.menu.stage != "oauth" || strings.TrimPrefix(m.menu.target, "acc:") != msg.login {
 			return m, nil // cancelled meanwhile
 		}
 		if msg.err != nil {
-			m.menu.stage, m.menu.note = "", msg.err.Error()
+			m.menu.stage = ""
+			m.ta.SetValue(m.menu.cmd + " ")
+			m.notify(msg.err.Error(), true)
 			return m, nil
 		}
 		m.menu.url, m.menu.code = msg.res.URL, msg.res.Code
 		return m, copyCmd(msg.res.URL) // nobody can click a wrapped link: it is already on the clipboard
 
 	case noteMsg:
-		k := kNotice
-		if msg.isErr {
-			k = kError
-		}
-		m.items = append(m.items, item{kind: k, text: msg.text})
+		m.notify(msg.text, msg.isErr)
 		return m, nil
 
 	case tea.KeyPressMsg:
@@ -395,16 +442,17 @@ func (m Model) onNotification(n rpc.Msg) Model {
 
 	case proto.NOAuth:
 		var d proto.OAuthDone
-		if json.Unmarshal(n.Params, &d) != nil || m.menu.stage != "oauth" || strings.TrimPrefix(m.menu.target, "acc:") != d.Provider {
+		if json.Unmarshal(n.Params, &d) != nil || m.scr != scMenu || m.menu.stage != "oauth" || strings.TrimPrefix(m.menu.target, "acc:") != d.Provider {
 			return m
 		}
-		m.menu.stage, m.menu.url, m.menu.code = "", "", ""
-		m.scr = scChat
-		m.menu.items = nil
+		name := m.menuLabel(m.menu.target)
+		m.ta.Reset()
+		m.fitInput()
+		m, _ = m.closeMenu()
 		if d.Error != "" {
-			m.items = append(m.items, item{kind: kError, text: "sign-in failed: " + d.Error})
+			m.notify("Sign-in to "+name+" failed: "+d.Error, true)
 		} else {
-			m.items = append(m.items, item{kind: kNotice, text: "signed in to " + d.Provider})
+			m.notify("Signed in to "+name, false)
 		}
 		return m
 
@@ -438,7 +486,7 @@ func (m Model) loadSession(res proto.AttachResult) Model {
 	return m
 }
 
-// tickBusy advances naming spinners and gives up on stale ones.
+// tickBusy advances shimmering menu rows and gives up on stale ones.
 func (m Model) tickBusy() Model {
 	if m.scr != scMenu {
 		return m
@@ -451,6 +499,76 @@ func (m Model) tickBusy() Model {
 	}
 	m.menu.items = items
 	return m
+}
+
+// tickPanel moves the panel height a step towards its content: it slides up
+// when a list opens and back down when it closes.
+func (m Model) tickPanel() Model {
+	if m.panelH = approach(m.panelH, len(m.panelLines())); m.panelH == 0 {
+		m.ghost = nil
+	}
+	return m
+}
+
+// approach eases cur towards target: big steps first, then small ones.
+func approach(cur, target int) int {
+	d := target - cur
+	step := int(math.Ceil(math.Abs(float64(d)) * 0.3))
+	if d < 0 {
+		return cur - step
+	}
+	return cur + step
+}
+
+func (m Model) revealing() bool {
+	return m.expand && m.reveal != revealAll || !m.expand && m.reveal > 0
+}
+
+// tickReveal unrolls (or rolls up) the work lines of every turn.
+func (m Model) tickReveal() Model {
+	if !m.revealing() {
+		return m
+	}
+	full := m.kidLineMax()
+	step := max(1, full/7)
+	if m.expand {
+		if m.reveal += step; m.reveal >= full {
+			m.reveal = revealAll
+		}
+	} else {
+		m.reveal = max(0, min(m.reveal, full)-step)
+	}
+	return m
+}
+
+func (m Model) toggleExpand() Model {
+	m.expand = !m.expand
+	if !animate {
+		m.reveal = 0
+		if m.expand {
+			m.reveal = revealAll
+		}
+	}
+	return m
+}
+
+func (m Model) tickToasts() Model {
+	var keep []toast
+	for _, t := range m.toasts {
+		if t.age++; t.age < toastLife {
+			keep = append(keep, t)
+		}
+	}
+	m.toasts = keep
+	return m
+}
+
+// notify shows a short notification in the top right corner.
+func (m *Model) notify(text string, bad bool) {
+	m.toasts = append(m.toasts, toast{text: text, bad: bad})
+	if len(m.toasts) > 3 {
+		m.toasts = m.toasts[len(m.toasts)-3:]
+	}
 }
 
 // ---- keys ------------------------------------------------------------------
@@ -473,13 +591,16 @@ func (m Model) onKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 
 	switch key {
 	case "ctrl+d":
-		if m.scr == scChat && m.ta.Value() == "" {
+		if m.ta.Value() == "" {
 			return m, tea.Quit
 		}
 	case "ctrl+c":
 		if m.ta.Value() != "" {
 			m.ta.Reset()
 			m.fitInput()
+			if m.scr == scMenu {
+				return m.closeMenu()
+			}
 			return m, nil
 		}
 		return m, tea.Quit // the session lives in afkd, so leaving is harmless
@@ -502,9 +623,7 @@ func (m Model) onKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 			m.ta.SetValue(matches[m.pal].name)
 			return m, nil
 		case "enter":
-			m.ta.Reset()
-			m.fitInput()
-			return m.runCommand(matches[m.pal].name)
+			return m.runCommand(matches[m.pal].name, "")
 		case "esc":
 			m.ta.Reset()
 			return m, nil
@@ -514,26 +633,26 @@ func (m Model) onKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	switch key {
 	case "enter":
 		text := strings.TrimSpace(m.ta.Value())
+		if strings.HasPrefix(text, "/") {
+			name, arg, _ := strings.Cut(text, " ")
+			return m.runCommand(name, strings.TrimSpace(arg))
+		}
 		if text == "" || m.running {
 			return m, nil
 		}
 		m.ta.Reset()
 		m.fitInput()
-		if strings.HasPrefix(text, "/") {
-			return m.runCommand(strings.Fields(text)[0])
-		}
 		return m.submit(text)
 	case "ctrl+enter", "alt+enter", "shift+enter", "ctrl+j":
 		m.ta.InsertString("\n")
 		m.fitInput()
 		return m, nil
+	case "tab":
+		return m.toggleExpand(), nil
 	case "esc":
 		if m.running && m.sid != "" {
 			return m, fire(m.cl, proto.MInterrupt, proto.IDParams{ID: m.sid})
 		}
-		return m, nil
-	case "ctrl+o":
-		m.expand = !m.expand
 		return m, nil
 	case "pgup":
 		m.off += max(1, m.h/2)
@@ -573,22 +692,40 @@ func (m Model) submit(text string) (Model, tea.Cmd) {
 	return m, m.sendCmd(text)
 }
 
-func (m Model) runCommand(name string) (Model, tea.Cmd) {
+// runCommand runs a slash command. A command with a list keeps "/name " in the
+// input: what is typed after it filters the list.
+func (m Model) runCommand(name, arg string) (Model, tea.Cmd) {
+	m.ta.Reset()
+	keep := func() {
+		m.ta.SetValue(name + " " + arg)
+		m.fitInput()
+	}
+	m.fitInput()
 	switch name {
 	case "/login":
+		keep()
 		return m, call(m.cl, proto.MAuthList, nil, func(v []proto.AuthProvider) tea.Msg { return authMsg(v) })
 	case "/model":
+		keep()
 		return m, call(m.cl, proto.MModels, nil, func(v []proto.ProviderModels) tea.Msg { return modelsMsg(v) })
 	case "/sessions":
+		keep()
 		return m, call(m.cl, proto.MSessionList, nil, func(v []proto.SessionInfo) tea.Msg { return sessionsMsg(v) })
+	case "/usage":
+		keep()
+		m = m.openMenu("usage", name, []menuItem{{label: "fetching", busy: namingMax}}, "")
+		cl := m.cl
+		return m, func() tea.Msg {
+			var out usageMsg
+			out.err = cl.Call(context.Background(), proto.MUsage, nil, &out.list)
+			return out
+		}
 	case "/theme":
-		m.menu = menuState{kind: "theme", title: "theme", items: themeMenu(), cw: 28}
-		m = m.preselect(m.th.Name)
-		m.scr = scMenu
+		keep()
+		m = m.openMenu("theme", name, themeMenu(), m.th.Name)
 	case "/thinking":
-		m.menu = menuState{kind: "thinking", title: "thinking", items: m.thinkingItems(), cw: 28}
-		m = m.preselect(m.thinkingNow())
-		m.scr = scMenu
+		keep()
+		m = m.openMenu("thinking", name, m.thinkingItems(), m.thinkingNow())
 	case "/compact":
 		if m.sid == "" || m.running {
 			return m, nil
@@ -597,18 +734,14 @@ func (m Model) runCommand(name string) (Model, tea.Cmd) {
 	case "/clear":
 		m.items, m.workIdx = nil, -1
 	default:
-		m.items = append(m.items, item{kind: kNotice, text: "unknown command " + name})
+		m.notify("Unknown command "+name, true)
 	}
 	return m, nil
 }
 
-func (m Model) preselect(id string) Model {
-	for i, it := range m.menu.items {
-		if it.id == id {
-			m.menu.cur = i
-		}
-	}
-	return m
+// waiting is true while the input still asks for the list a command fetches.
+func (m Model) waiting(cmd string) bool {
+	return m.scr != scMenu && strings.HasPrefix(m.ta.Value(), cmd+" ")
 }
 
 func (m Model) thinkingNow() string {
@@ -622,7 +755,10 @@ func (m Model) modelKey() string {
 	if m.info.Provider != "" {
 		return m.info.Provider + "/" + m.info.Model
 	}
-	return m.pick.provider + "/" + m.pick.model
+	if m.pick.model != "" {
+		return m.pick.provider + "/" + m.pick.model
+	}
+	return m.cfg.Model
 }
 
 func (m Model) thinkingItems() []menuItem {
@@ -635,8 +771,145 @@ func (m Model) thinkingItems() []menuItem {
 
 // ---- menus -----------------------------------------------------------------
 
+// openMenu shows a list in the panel, with the cursor on sel when it is there.
+func (m Model) openMenu(kind, cmd string, items []menuItem, sel string) Model {
+	m.menu = menuState{kind: kind, cmd: cmd, items: items, cur: -1}
+	m.scr = scMenu
+	vis := m.selectable()
+	if len(vis) > 0 {
+		m.menu.cur = vis[0]
+	}
+	for _, i := range vis {
+		if items[i].id == sel && sel != "" {
+			m.menu.cur = i
+		}
+	}
+	return m.keepInView()
+}
+
+// closeMenu hides the panel; its ghost slides away on the next ticks.
+func (m Model) closeMenu() (Model, tea.Cmd) {
+	var cmd tea.Cmd
+	if m.menu.kind == "theme" { // leaving a theme preview restores nothing: the preview is the choice
+		m.cfg.Theme = m.th.Name
+		cmd = m.remember("theme", m.th.Name)
+	}
+	m.scr, m.menu = scChat, menuState{}
+	return m, cmd
+}
+
+func (m Model) filter() []string {
+	return strings.Fields(strings.ToLower(strings.TrimPrefix(m.ta.Value(), m.menu.cmd)))
+}
+
+// visible lists the rows the filter lets through; a header shows when any row
+// under it does.
+func (m Model) visible() []int {
+	words := m.filter()
+	var out []int
+	hdr, shown := -1, false
+	for i, it := range m.menu.items {
+		if it.header {
+			hdr, shown = i, false
+			continue
+		}
+		hay := strings.ToLower(it.label + " " + it.id)
+		if hdr >= 0 {
+			hay += " " + strings.ToLower(m.menu.items[hdr].label)
+		}
+		ok := it.raw != "" || m.menu.stage != ""
+		if !ok {
+			ok = true
+			for _, w := range words {
+				ok = ok && strings.Contains(hay, w)
+			}
+		}
+		if !ok {
+			continue
+		}
+		if hdr >= 0 && !shown {
+			out, shown = append(out, hdr), true
+		}
+		out = append(out, i)
+	}
+	return out
+}
+
+// selectable are the visible rows the cursor can stand on.
+func (m Model) selectable() []int {
+	if m.menu.kind == "usage" {
+		return nil
+	}
+	var out []int
+	for _, i := range m.visible() {
+		if it := m.menu.items[i]; !it.header && it.raw == "" {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+func (m Model) panelMax() int { return max(3, min(14, m.h/2-3)) }
+
+// keepInView scrolls a long list so the cursor (and its header) is shown.
+func (m Model) keepInView() Model {
+	vis, n := m.visible(), m.panelMax()
+	t := m.menu.top
+	if pos := slices.Index(vis, m.menu.cur); pos >= 0 {
+		if pos > 0 && m.menu.items[vis[pos-1]].header {
+			pos-- // the header comes along
+		}
+		t = min(t, pos)
+		if end := slices.Index(vis, m.menu.cur); end >= t+n {
+			t = end - n + 1
+		}
+	}
+	m.menu.top = min(max(t, 0), max(0, len(vis)-n))
+	return m
+}
+
+func (m Model) move(d int) Model {
+	if m.menu.kind == "usage" { // nothing to pick: the arrows scroll
+		m.menu.top = min(max(m.menu.top+d, 0), max(0, len(m.visible())-m.panelMax()))
+		return m
+	}
+	sel := m.selectable()
+	if len(sel) == 0 {
+		return m
+	}
+	i := slices.Index(sel, m.menu.cur)
+	if i < 0 {
+		i = 0
+	} else {
+		i = (i + d + len(sel)) % len(sel)
+	}
+	m.menu.cur = sel[i]
+	return m.keepInView()
+}
+
+// refilter keeps the cursor on a row the new filter still shows.
+func (m Model) refilter() Model {
+	if sel := m.selectable(); !slices.Contains(sel, m.menu.cur) {
+		m.menu.cur = -1
+		if len(sel) > 0 {
+			m.menu.cur = sel[0]
+		}
+	}
+	m.menu.top = 0
+	return m.keepInView()
+}
+
+func (m Model) menuLabel(id string) string {
+	for _, it := range m.menu.items {
+		if it.id == id {
+			return it.label
+		}
+	}
+	return strings.TrimPrefix(strings.TrimPrefix(id, "api:"), "acc:")
+}
+
 func (m Model) sessionItems() []menuItem {
-	items := []menuItem{{id: "new", label: "new session", icon: m.glyph("cog")}}
+	items := []menuItem{{id: "new", label: "new", icon: m.glyph("cog")}}
 	for _, s := range m.sessions {
 		mt := s.Meter
 		it := menuItem{id: s.ID, label: s.Name, icon: m.glyph(s.Icon), meter: &mt}
@@ -649,7 +922,7 @@ func (m Model) sessionItems() []menuItem {
 		if s.Running {
 			it.hint = "running"
 		} else {
-			it.hint = "idle " + ago(s.Updated)
+			it.hint = ago(s.Updated)
 		}
 		items = append(items, it)
 	}
@@ -683,6 +956,20 @@ func ago(unix int64) string {
 	return fmt.Sprintf("%dd", int(d.Hours()/24))
 }
 
+// until is the time left to a unix moment: "45m", "3h20m", "4d".
+func until(unix int64) string {
+	d := time.Until(time.Unix(unix, 0))
+	switch {
+	case d < time.Minute:
+		return "now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%dh%02dm", int(d.Hours()), int(d.Minutes())%60)
+	}
+	return fmt.Sprintf("%dd", int(d.Hours()/24))
+}
+
 func humanTokens(n int) string {
 	switch {
 	case n >= 1_000_000:
@@ -695,7 +982,6 @@ func humanTokens(n int) string {
 
 func (m Model) openModelMenu(ps []proto.ProviderModels) Model {
 	var items []menuItem
-	longest := 0
 	for _, p := range ps {
 		items = append(items, menuItem{label: p.Name, header: true})
 		for _, mi := range p.Models {
@@ -703,44 +989,38 @@ func (m Model) openModelMenu(ps []proto.ProviderModels) Model {
 			if mi.Reasoning {
 				m.efforts[key] = mi.Efforts
 			}
-			items = append(items, menuItem{id: key, label: mi.ID, hint: humanTokens(mi.Window) + " ctx"})
-			longest = max(longest, len([]rune(mi.ID)))
+			items = append(items, menuItem{id: key, label: mi.ID, hint: humanTokens(mi.Window)})
 		}
 	}
 	if len(items) == 0 {
-		m.items = append(m.items, item{kind: kNotice, text: "no models yet: /login first"})
+		m.ta.Reset()
+		m.fitInput()
+		m.notify("No models: /login first", true)
 		return m
 	}
-	m.menu = menuState{kind: "model", title: "model", items: items, cw: min(44, max(26, longest+6))}
-	m = m.preselect(m.modelKey())
-	if m.menu.items[m.menu.cur].header {
-		m.menu.cur = 1
-	}
-	m.scr = scMenu
-	return m
+	return m.openMenu("model", "/model", items, m.modelKey())
 }
 
+// openLoginMenu lists API keys and subscription accounts. What is set up is
+// lit; a key that only comes from the environment names its variable.
 func (m Model) openLoginMenu(ps []proto.AuthProvider) Model {
 	items := []menuItem{{label: "API", header: true}}
+	var acc []menuItem
 	for _, p := range ps {
-		hint := "not set"
-		if p.Has {
-			hint = "ready"
-			if !p.Stored {
-				hint = "from " + p.Env[0]
-			}
+		if p.Account {
+			acc = append(acc, menuItem{id: "acc:" + p.ID, label: p.Name, active: p.Has})
+			continue
 		}
-		items = append(items, menuItem{id: "api:" + p.ID, label: p.Name, hint: hint})
+		it := menuItem{id: "api:" + p.ID, label: p.Name, active: p.Has}
+		if p.Has && !p.Stored && len(p.Env) > 0 {
+			it.hint = "$" + p.Env[0]
+		}
+		items = append(items, it)
 	}
-	items = append(items,
-		menuItem{label: "ACCOUNT", header: true},
-		menuItem{id: "acc:openai", label: "OpenAI", hint: "ChatGPT Plus/Pro"},
-		menuItem{id: "acc:anthropic", label: "Anthropic", hint: "Claude Pro/Max"},
-		menuItem{id: "acc:antigravity", label: "Google", hint: "Antigravity"},
-		menuItem{id: "acc:copilot", label: "GitHub", hint: "Copilot"})
-	m.menu = menuState{kind: "login", title: "login", items: items, cw: 30, cur: 1}
-	m.scr = scMenu
-	return m
+	if len(acc) > 0 {
+		items = append(append(items, menuItem{label: "ACCOUNT", header: true}), acc...)
+	}
+	return m.openMenu("login", "/login", items, "")
 }
 
 func (m Model) onMenuKey(key string, k tea.KeyPressMsg) (Model, tea.Cmd) {
@@ -752,8 +1032,9 @@ func (m Model) onMenuKey(key string, k tea.KeyPressMsg) (Model, tea.Cmd) {
 		case "esc":
 			wasOAuth := mn.stage == "oauth"
 			login := strings.TrimPrefix(mn.target, "acc:")
-			mn.stage, mn.note, mn.url, mn.code = "", "", "", ""
-			m.ta.Reset()
+			mn.stage, mn.url, mn.code = "", "", ""
+			m.ta.SetValue(mn.cmd + " ") // back to the list
+			m.fitInput()
 			if wasOAuth && m.cl != nil {
 				cl := m.cl
 				return m, func() tea.Msg {
@@ -766,8 +1047,7 @@ func (m Model) onMenuKey(key string, k tea.KeyPressMsg) (Model, tea.Cmd) {
 		if mn.stage == "oauth" {
 			return m, nil // waiting for the browser
 		}
-		switch key {
-		case "enter":
+		if key == "enter" {
 			return m.submitStage(strings.TrimSpace(m.ta.Value()))
 		}
 		var cmd tea.Cmd
@@ -777,37 +1057,50 @@ func (m Model) onMenuKey(key string, k tea.KeyPressMsg) (Model, tea.Cmd) {
 
 	switch key {
 	case "esc":
-		m.scr = scChat
-		m.menu.items = nil
-		if m.menu.kind == "theme" { // leaving a theme preview restores nothing: the preview is the choice
-			m.cfg.Theme = m.th.Name
-			return m, m.remember("theme", m.th.Name)
-		}
-	case "left":
-		m.moveCursor(0, -1)
-	case "right":
-		m.moveCursor(0, 1)
+		m.ta.Reset()
+		m.fitInput()
+		return m.closeMenu()
 	case "up":
-		m.moveCursor(-1, 0)
-		m = m.previewTheme()
+		return m.move(-1).previewTheme(), nil
 	case "down":
-		m.moveCursor(1, 0)
-		m = m.previewTheme()
-	case "r":
-		if mn.kind == "sessions" && mn.cur < len(mn.items) && mn.items[mn.cur].id != "new" && mn.items[mn.cur].busy == 0 {
+		return m.move(1).previewTheme(), nil
+	case "tab":
+		return m, nil
+	case "ctrl+r":
+		if mn.kind == "sessions" && mn.cur > 0 && mn.items[mn.cur].id != "new" && mn.items[mn.cur].busy == 0 {
 			mn.items = slices.Clone(mn.items)
 			mn.items[mn.cur].busy = namingMax
 			return m, fire(m.cl, proto.MRegen, proto.IDParams{ID: mn.items[mn.cur].id})
 		}
+		return m, nil
 	case "enter":
-		return m.selectMenu(mn.items[mn.cur])
+		if mn.kind == "usage" {
+			m.ta.Reset()
+			m.fitInput()
+			return m.closeMenu()
+		}
+		if mn.cur >= 0 {
+			return m.selectMenu(mn.items[mn.cur])
+		}
+		return m, nil
 	}
-	return m, nil
+
+	// anything else is typed: it filters, and erasing the command closes the list
+	var cmd tea.Cmd
+	m.ta, cmd = m.ta.Update(k)
+	m.fitInput()
+	if !strings.HasPrefix(m.ta.Value(), m.menu.cmd+" ") {
+		m.pal = 0
+		var closed tea.Cmd
+		m, closed = m.closeMenu()
+		return m, tea.Batch(cmd, closed)
+	}
+	return m.refilter().previewTheme(), cmd
 }
 
 // previewTheme applies the highlighted theme live, like a real picker would.
 func (m Model) previewTheme() Model {
-	if m.menu.kind == "theme" {
+	if m.menu.kind == "theme" && m.menu.cur >= 0 {
 		m.th = themeByName(m.menu.items[m.menu.cur].id)
 		m.st = newStyles(m.th)
 	}
@@ -815,13 +1108,29 @@ func (m Model) previewTheme() Model {
 }
 
 func (m Model) selectMenu(it menuItem) (Model, tea.Cmd) {
-	switch m.menu.kind {
+	if m.menu.kind == "login" {
+		m.menu.target, m.menu.confirm = it.id, 0
+		m.ta.Reset()
+		m.fitInput()
+		if strings.HasPrefix(it.id, "api:") {
+			m.menu.stage = "apikey"
+		} else {
+			m.menu.stage = "confirm"
+		}
+		return m, nil
+	}
+
+	m.ta.Reset()
+	m.fitInput()
+	kind := m.menu.kind
+	m, closed := m.closeMenu()
+
+	switch kind {
 	case "model":
 		prov, mod, _ := strings.Cut(it.id, "/")
 		m.pick.provider, m.pick.model = prov, mod
 		m.info.Provider, m.info.Model = prov, mod
 		m.cfg.Model = it.id
-		m.scr = scChat
 		save := m.remember("model", it.id)
 		if m.sid != "" {
 			return m, tea.Batch(save, fire(m.cl, proto.MSetModel, proto.ModelParams{ID: m.sid, Provider: prov, Model: mod}))
@@ -830,20 +1139,14 @@ func (m Model) selectMenu(it menuItem) (Model, tea.Cmd) {
 	case "thinking":
 		m.info.Thinking = it.id
 		m.cfg.Thinking = it.id
-		m.scr = scChat
 		save := m.remember("thinking", it.id)
 		if m.sid != "" {
 			return m, tea.Batch(save, fire(m.cl, proto.MSetThinking, proto.ThinkingParams{ID: m.sid, Level: it.id}))
 		}
 		return m, save
-	case "theme":
-		m.th = themeByName(it.id)
-		m.st = newStyles(m.th)
-		m.cfg.Theme = it.id
-		m.scr = scChat
-		return m, m.remember("theme", it.id)
+	case "theme": // the highlighted theme is already applied
+		return m, closed
 	case "sessions":
-		m.scr = scChat
 		if it.id == "new" {
 			cmd := tea.Cmd(nil)
 			if m.sid != "" {
@@ -854,14 +1157,6 @@ func (m Model) selectMenu(it menuItem) (Model, tea.Cmd) {
 		}
 		return m, call(m.cl, proto.MSessionAttach, proto.IDParams{ID: it.id},
 			func(r proto.AttachResult) tea.Msg { return attachedMsg{res: r} })
-	case "login":
-		m.menu.target, m.menu.confirm, m.menu.note = it.id, 0, ""
-		m.ta.Reset()
-		if strings.HasPrefix(it.id, "api:") {
-			m.menu.stage = "apikey"
-		} else {
-			m.menu.stage = "confirm"
-		}
 	}
 	return m, nil
 }
@@ -871,24 +1166,25 @@ var confirmWords = []string{"YES", "SURE", "100%"}
 func (m Model) submitStage(v string) (Model, tea.Cmd) {
 	mn := &m.menu
 	m.ta.Reset()
+	m.fitInput()
 	switch mn.stage {
 	case "apikey":
 		if v == "" {
 			return m, nil
 		}
-		prov := strings.TrimPrefix(mn.target, "api:")
-		mn.stage = ""
-		m.scr = scChat
+		prov, name, cl := strings.TrimPrefix(mn.target, "api:"), m.menuLabel(mn.target), m.cl
+		m, _ = m.closeMenu()
 		return m, func() tea.Msg {
-			err := m.cl.Call(context.Background(), proto.MAuthSet, proto.AuthSetParams{Provider: prov, Key: v}, nil)
-			if err != nil {
+			if err := cl.Call(context.Background(), proto.MAuthSet, proto.AuthSetParams{Provider: prov, Key: v}, nil); err != nil {
 				return noteMsg{err.Error(), true}
 			}
-			return noteMsg{"saved API key for " + prov, false}
+			return noteMsg{name + " key saved", false}
 		}
 	case "confirm":
 		if v != confirmWords[mn.confirm] {
-			mn.stage, mn.note = "", "cancelled: confirmation did not match"
+			mn.stage = ""
+			m.ta.SetValue(mn.cmd + " ")
+			m.notify("Sign-in cancelled", true)
 			return m, nil
 		}
 		mn.confirm++
@@ -906,70 +1202,15 @@ func (m Model) submitStage(v string) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// ---- grid navigation -------------------------------------------------------
-
-type gridRow struct {
-	header string
-	cells  []int // indexes into menu.items
-}
-
-func (m Model) cellW() int { return max(20, m.menu.cw) }
-
-func (m Model) cols() int { return max(1, min(4, (m.w-4)/m.cellW())) }
-
-func (m Model) gridRows() []gridRow {
-	var rows []gridRow
-	cols, fresh := m.cols(), true
-	for i, it := range m.menu.items {
-		if it.header {
-			rows = append(rows, gridRow{header: it.label})
-			fresh = true
-			continue
-		}
-		if fresh || len(rows[len(rows)-1].cells) >= cols {
-			rows = append(rows, gridRow{})
-		}
-		fresh = false
-		last := &rows[len(rows)-1]
-		last.cells = append(last.cells, i)
-	}
-	return rows
-}
-
-// moveCursor moves the selection by whole cells.
-func (m *Model) moveCursor(dr, dc int) {
-	rows := m.gridRows()
-	r, c := 0, 0
-	for ri, row := range rows {
-		for ci, idx := range row.cells {
-			if idx == m.menu.cur {
-				r, c = ri, ci
-			}
-		}
-	}
-	if len(rows) == 0 || len(rows[r].cells) == 0 {
-		return
-	}
-	if dc != 0 {
-		c = min(max(c+dc, 0), len(rows[r].cells)-1)
-		m.menu.cur = rows[r].cells[c]
-		return
-	}
-	for nr := r + dr; nr >= 0 && nr < len(rows); nr += dr {
-		if len(rows[nr].cells) > 0 {
-			m.menu.cur = rows[nr].cells[min(c, len(rows[nr].cells)-1)]
-			return
-		}
-	}
-}
-
-// shownMeter is what the top line displays: the hovered session's numbers
-// while the session list is open, otherwise this session's.
-func (m Model) shownMeter() agent.Meter {
-	if m.scr == scMenu && m.menu.kind == "sessions" && m.menu.cur < len(m.menu.items) {
+// shownMeter is what the meter line displays: the hovered session's numbers
+// while the session list is open, otherwise this session's. ok is false
+// when there is nothing to show.
+func (m Model) shownMeter() (agent.Meter, bool) {
+	if m.scr == scMenu && m.menu.kind == "sessions" && m.menu.cur >= 0 {
 		if mt := m.menu.items[m.menu.cur].meter; mt != nil {
-			return *mt
+			return *mt, true
 		}
+		return agent.Meter{}, false
 	}
-	return m.mtr
+	return m.mtr, m.sid != ""
 }

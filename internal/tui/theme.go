@@ -5,6 +5,7 @@ import "charm.land/lipgloss/v2"
 // Theme is the whole visual language of the TUI: no borders, only colour.
 type Theme struct {
 	Name   string
+	Bg     string // about the terminal background, to fake transparency
 	Fg     string // body text
 	Dim    string // secondary text, tool output, footer
 	Accent string // user prompt, rules, selection
@@ -14,10 +15,10 @@ type Theme struct {
 }
 
 var themes = []Theme{
-	{Name: "dark", Fg: "#d4d4d8", Dim: "#71717a", Accent: "#a78bfa", Ok: "#86efac", Warn: "#fcd34d", Danger: "#f87171"},
-	{Name: "light", Fg: "#27272a", Dim: "#71717a", Accent: "#6d28d9", Ok: "#15803d", Warn: "#b45309", Danger: "#b91c1c"},
-	{Name: "gray", Fg: "#c9ccd1", Dim: "#6b7078", Accent: "#98a2b3", Ok: "#9bb5a3", Warn: "#c2b38c", Danger: "#c48d8d"},
-	{Name: "mono", Fg: "#e4e4e7", Dim: "#71717a", Accent: "#e4e4e7", Ok: "#e4e4e7", Warn: "#e4e4e7", Danger: "#e4e4e7"},
+	{Name: "dark", Bg: "#141414", Fg: "#d4d4d8", Dim: "#71717a", Accent: "#a78bfa", Ok: "#86efac", Warn: "#fcd34d", Danger: "#f87171"},
+	{Name: "light", Bg: "#fafafa", Fg: "#27272a", Dim: "#71717a", Accent: "#6d28d9", Ok: "#15803d", Warn: "#b45309", Danger: "#b91c1c"},
+	{Name: "gray", Bg: "#17181a", Fg: "#c9ccd1", Dim: "#6b7078", Accent: "#98a2b3", Ok: "#9bb5a3", Warn: "#c2b38c", Danger: "#c48d8d"},
+	{Name: "mono", Bg: "#111111", Fg: "#e4e4e7", Dim: "#71717a", Accent: "#e4e4e7", Ok: "#e4e4e7", Warn: "#e4e4e7", Danger: "#e4e4e7"},
 }
 
 func themeByName(name string) Theme {
