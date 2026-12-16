@@ -59,9 +59,9 @@ files
        reads a note with cat.
 
        afkd rolls out its builtin notes into ~/.afk at start: commit,
-       documentation, readme, init, humanizer, attached-repositories and
-       learn-from-feedback. a note is written once; edits are kept and a
-       deleted note stays deleted (~/.afk/.installed).
+       documentation, readme, init, humanizer and attached-repositories. a
+       note is written once; edits are kept and a deleted note stays
+       deleted (~/.afk/.installed).
 
 config (config.toml)
        theme          dark, gray, light or mono

@@ -1,6 +1,7 @@
 package notes
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,7 +14,8 @@ func TestInstallRollsOutOnceAndRespectsTheUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	ns := Find(g, t.TempDir())
-	if len(ns) < 7 {
+	want, _ := fs.Glob(builtin, "builtin/*.md")
+	if len(ns) != len(want) || len(want) == 0 {
 		t.Fatalf("builtin notes not installed: %d", len(ns))
 	}
 	for _, n := range ns {
