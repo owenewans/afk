@@ -46,6 +46,7 @@ type SessionInfo struct {
 	ID       string      `json:"id"`
 	Name     string      `json:"name"`
 	Icon     string      `json:"icon"` // an icon key, see the client
+	Workdir  string      `json:"workdir,omitempty"`
 	Running  bool        `json:"running"`
 	Naming   bool        `json:"naming"`  // a name is being generated
 	Updated  int64       `json:"updated"` // unix seconds

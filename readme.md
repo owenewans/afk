@@ -18,6 +18,7 @@ go tool mage -d build
 ./bin/afk
 ./bin/afk gui
 ./bin/afk web
+./bin/afk acp
 ./bin/afk -p "fix the failing test"
 ```
 

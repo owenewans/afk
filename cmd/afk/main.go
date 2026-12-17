@@ -31,6 +31,9 @@ func main() {
 		case "web":
 			fatalIf(web(os.Args[2:]))
 			return
+		case "acp":
+			fatalIf(runACP(os.Args[2:]))
+			return
 		}
 	}
 	var (

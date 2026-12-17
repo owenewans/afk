@@ -7,6 +7,7 @@ synopsis
        afk
        afk gui
        afk web [--port <n>]
+       afk acp
        afk -p <prompt> [--model <provider/model>] [--session <id>]
        afk compact --summary <file|-> [--keep <n>]
        afkd
@@ -29,6 +30,15 @@ commands
 
        web    the same client for a browser, on 127.0.0.1:7717. prints the
               url with a token. it never listens on other addresses.
+
+       acp    agent client protocol (v1) server on stdio, for zed and other
+              acp editors. talks to afkd, shares sessions with the tui and
+              gui, and exposes model and thinking pickers. in zed's
+              settings.json:
+
+                "agent_servers": {
+                  "afk": { "type": "custom", "command": "afk", "args": ["acp"] }
+                }
 
        phone  install afk.apk from the releases, press the phone icon in the
               gui, turn it on and scan the code in the app. afkd then listens

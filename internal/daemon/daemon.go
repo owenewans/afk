@@ -147,7 +147,7 @@ func (l *live) info(id string) proto.SessionInfo {
 		mt = l.s.Meter()
 	}
 	return proto.SessionInfo{
-		ID: id, Name: l.meta.Name, Icon: l.meta.Icon, Running: l.s != nil && l.s.Running(), Naming: l.naming,
+		ID: id, Name: l.meta.Name, Icon: l.meta.Icon, Workdir: l.meta.Workdir, Running: l.s != nil && l.s.Running(), Naming: l.naming,
 		Updated: l.meta.Updated.Unix(), Provider: l.meta.Provider, Model: l.meta.Model, Thinking: l.meta.Thinking, Meter: mt,
 	}
 }
