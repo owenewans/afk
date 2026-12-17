@@ -12,7 +12,7 @@ import (
 	"unicode/utf16"
 )
 
-// Claude Code's billing header and body signature, ported from CLIProxyAPI
+// Claude Code's billing fingerprint and body signature, ported from CLIProxyAPI
 //   - computeFingerprint, generateBillingHeaderWithTurn:
 //     internal/runtime/executor/claude_executor_cloaking.go
 //   - signAnthropicMessagesBody, normalizeClaudeCCHInput (the JSON scanner):
@@ -25,9 +25,9 @@ const (
 	claudeCCHDigits              = 5
 )
 
-// claudeBillingHeader is system block 0: cc_version carries a 3-char hash of
-// characters 4, 7 and 20 of the first user message.
-func claudeBillingHeader(firstUserText string) string {
+// claudeFingerprint is the 3-char hash in cc_version, taken over characters
+// 4, 7 and 20 (UTF-16 units) of the first user message (computeFingerprint).
+func claudeFingerprint(firstUserText string) string {
 	units := utf16.Encode([]rune(firstUserText))
 	var sampled [3]uint16
 	for i, idx := range [...]int{4, 7, 20} {
@@ -37,8 +37,7 @@ func claudeBillingHeader(firstUserText string) string {
 		}
 	}
 	sum := sha256.Sum256([]byte(claudeFingerprintSalt + string(utf16.Decode(sampled[:])) + ClaudeCLIVersion))
-	return "x-anthropic-billing-header: cc_version=" + ClaudeCLIVersion + "." + hex.EncodeToString(sum[:])[:3] +
-		"; cc_entrypoint=" + ClaudeEntrypoint + "; cch=00000;"
+	return hex.EncodeToString(sum[:])[:3]
 }
 
 // signClaudeBody replaces the 00000 placeholder in the billing header with

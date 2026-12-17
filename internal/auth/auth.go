@@ -165,6 +165,9 @@ func (s *Store) Resolve(ctx context.Context, provider string, env []string) (llm
 			if id := c.Extra["account_id"]; id != "" && provider == "openai-codex" {
 				a.Header = map[string]string{"chatgpt-account-id": id}
 			}
+			if id := c.Extra["account_uuid"]; id != "" && provider == "anthropic" {
+				a.Extra = map[string]string{"account_uuid": id}
+			}
 			return a, nil
 		}
 	}

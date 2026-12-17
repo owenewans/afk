@@ -32,9 +32,11 @@ func TestNormalizeCCHDropsMaxTokensAndModel(t *testing.T) {
 }
 
 func TestBillingHeaderSigned(t *testing.T) {
-	h := claudeBillingHeader("hello, how are you today?")
-	if !strings.HasPrefix(h, "x-anthropic-billing-header: cc_version="+ClaudeCLIVersion+".") || !strings.HasSuffix(h, "cch=00000;") {
-		t.Fatal(h)
+	h := claudeBillingHeader("hello, how are you today?", "req_1", "p-id", 2, 3)
+	want := "x-anthropic-billing-header: cc_version=" + ClaudeCLIVersion + "." + claudeFingerprint("hello, how are you today?") +
+		"; cc_entrypoint=cli; cch=00000; cc_prev_req=req_1; cc_prompt_id=p-id; cc_turn_origin=human; cc_prompt_index=2; cc_turn_index=3;"
+	if h != want {
+		t.Fatalf("got  %s\nwant %s", h, want)
 	}
 	body := []byte(`{"model":"m","system":[{"type":"text","text":"` + h + `"}],"max_tokens":5}`)
 	signed := signClaudeBody(body)
@@ -45,6 +47,13 @@ func TestBillingHeaderSigned(t *testing.T) {
 	other := []byte(strings.Replace(strings.Replace(string(body), `"m"`, `"other"`, 1), `"max_tokens":5`, `"max_tokens":99`, 1))
 	if a, b := cchOf(signed), cchOf(signClaudeBody(other)); a != b {
 		t.Errorf("cch differs: %s %s", a, b)
+	}
+}
+
+func TestClaudeFingerprint(t *testing.T) {
+	// sha256("59cf53e54c78" + "o" + "h" + "o" + "2.1.351")[:3], computed outside Go
+	if got := claudeFingerprint("hello, how are you today?"); got != "0b9" {
+		t.Errorf("fingerprint = %s", got)
 	}
 }
 

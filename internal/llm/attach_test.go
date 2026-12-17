@@ -26,7 +26,11 @@ func TestAttachments(t *testing.T) {
 	r := Request{Messages: []Message{msg}}
 
 	bodies := map[string]func(Model) any{
-		"anthropic": func(m Model) any { return (&AnthropicMessages{}).body(m, r, false) },
+		"anthropic": func(m Model) any { return (&AnthropicMessages{}).body(m, r) },
+		"claude": func(m Model) any {
+			b, _, _, _ := (&AnthropicMessages{}).oauthBody(m, r, Auth{Bearer: "t"})
+			return b
+		},
 		"openai":    func(m Model) any { return (&OpenAICompletions{}).body(m, r) },
 		"responses": func(m Model) any { return (&OpenAIResponses{}).body(m, r) },
 		"google":    func(m Model) any { return (&GoogleGenerateContent{}).body(m, r) },

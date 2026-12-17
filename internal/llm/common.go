@@ -17,9 +17,12 @@ var userAgent = "afk"
 // retried here, before any event has been seen, so callers never see
 // half-streams restart.
 func post(ctx context.Context, client *http.Client, url string, hdr map[string]string, body any) (*http.Response, error) {
-	raw, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
+	raw, ok := body.(json.RawMessage) // sent byte for byte: json.Marshal would escape it again
+	if !ok {
+		var err error
+		if raw, err = json.Marshal(body); err != nil {
+			return nil, err
+		}
 	}
 	var last error
 	for attempt := 0; attempt < maxAttempts; attempt++ {

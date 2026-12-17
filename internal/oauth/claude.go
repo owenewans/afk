@@ -38,6 +38,24 @@ type claudeRefreshBody struct {
 	Scope        string `json:"scope"`
 }
 
+// claudeTokenResp adds the account the token belongs to; its uuid is
+// metadata.user_id.account_uuid in every request (tokenResponse in
+// anthropic_auth.go, ClaudeCredentialAccountUUID).
+type claudeTokenResp struct {
+	tokenResp
+	Account struct {
+		UUID string `json:"uuid"`
+	} `json:"account"`
+}
+
+func (t claudeTokenResp) credential() auth.Credential {
+	c := t.tokenResp.credential()
+	if t.Account.UUID != "" {
+		c.Extra = map[string]string{"account_uuid": t.Account.UUID}
+	}
+	return c
+}
+
 func init() {
 	register(&Provider{ID: "anthropic", Key: "anthropic", Name: "Claude", Start: claudeStart, Refresh: claudeRefresh})
 }
@@ -61,7 +79,7 @@ func claudeStart(ctx context.Context) (*Flow, error) {
 			if err != nil {
 				return auth.Credential{}, err
 			}
-			var t tokenResp
+			var t claudeTokenResp
 			err = postJSON(ctx, ClaudeTokenURL, llm.ClaudeOAuthTokenUA, claudeExchange{
 				GrantType: "authorization_code", Code: code, RedirectURI: redirect,
 				ClientID: claudeClientID, CodeVerifier: pk.verifier, State: state,
@@ -81,7 +99,7 @@ func claudeRefresh(ctx context.Context, c auth.Credential) (auth.Credential, err
 	if c.Refresh == "" {
 		return c, errors.New("no refresh token")
 	}
-	var t tokenResp
+	var t claudeTokenResp
 	err := postJSON(ctx, ClaudeTokenURL, llm.ClaudeOAuthTokenUA, claudeRefreshBody{
 		ClientID: claudeClientID, GrantType: "refresh_token", RefreshToken: c.Refresh, Scope: claudeScope,
 	}, &t)

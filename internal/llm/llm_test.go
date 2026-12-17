@@ -126,45 +126,112 @@ func TestAnthropicOAuthSendsClaudeCodeIdentity(t *testing.T) {
 	var got map[string]any
 	var hdr http.Header
 	var rawBody []byte
-	var query string
+	var path string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rawBody, _ = io.ReadAll(r.Body)
+		got = nil
 		json.Unmarshal(rawBody, &got)
-		hdr, query = r.Header, r.URL.RawQuery
-		sse(w, `{"type":"message_start","message":{"usage":{}}}`, `{"type":"message_stop"}`)
+		hdr, path = r.Header, r.URL.Path+"?"+r.URL.RawQuery
+		w.Header().Set("Request-Id", "req_prev")
+		sse(w, `{"type":"message_start","message":{"id":"msg_prev","usage":{}}}`,
+			`{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"t1","name":"`+newClaudeAliases([]string{"bash"}).upstream("bash")+`"}}`,
+			`{"type":"message_delta","delta":{"stop_reason":"tool_use"}}`, `{"type":"message_stop"}`)
 	}))
 	defer srv.Close()
 	d := &AnthropicMessages{HTTP: srv.Client()}
-	collect(t, d.Stream(context.Background(), Model{ID: "c", API: "anthropic-messages", BaseURL: srv.URL}, Auth{Bearer: "tok"},
-		Request{System: "mine", SessionID: "s1", Messages: []Message{UserText("hello, how are you today?")}}))
+	m := Model{ID: "claude-opus-5-5", API: "anthropic-messages", BaseURL: srv.URL + "/v1", Reasoning: true,
+		Efforts: []string{"low", "medium", "high", "xhigh", "max"}, MaxOutput: 128000}
+	req := Request{System: "mine", SessionID: "s1", Thinking: LevelHigh, Tools: []ToolSpec{{Name: "bash"}},
+		Messages: []Message{UserText("hello, how are you today?")}}
+	_, msg := collect(t, d.Stream(context.Background(), m, Auth{Bearer: "tok", Extra: map[string]string{"account_uuid": "acc-1"}}, req))
+
+	if path != "/v1/messages?beta=true" {
+		t.Errorf("path = %q", path)
+	}
+	if calls := msg.ToolCalls(); len(calls) != 1 || calls[0].Name != "bash" {
+		t.Errorf("tool name must come back as afk's: %+v", msg.Parts)
+	}
 	sys := got["system"].([]any)
-	text := func(i int) string { return sys[i].(map[string]any)["text"].(string) }
-	if !strings.HasPrefix(text(0), "x-anthropic-billing-header: cc_version="+ClaudeCLIVersion+".") ||
-		strings.Contains(text(0), "cch=00000") || text(1) != OAuthIdentity || text(2) != "mine" {
+	text := func(v any) string { return v.(map[string]any)["text"].(string) }
+	if len(sys) != 2 || !strings.HasPrefix(text(sys[0]), "x-anthropic-billing-header: cc_version="+ClaudeCLIVersion+".") ||
+		strings.Contains(text(sys[0]), "cch=00000") || !strings.Contains(text(sys[0]), "cc_prompt_index=0; cc_turn_index=1;") ||
+		text(sys[1]) != OAuthIdentity {
 		t.Fatalf("system = %v", sys)
 	}
-	if query != "beta=true" {
-		t.Errorf("query = %q", query)
+	if strings.Contains(string(rawBody), `"text":"mine"`) && strings.Index(string(rawBody), `"mine"`) > strings.Index(string(rawBody), `"system":`) {
+		t.Fatal("the caller prompt must not be a top-level system block")
+	}
+	msgs := got["messages"].([]any)
+	first := msgs[0].(map[string]any)["content"].([]any)
+	if !strings.HasPrefix(text(first[0]), "<system-reminder>\nAs you answer") || text(first[1]) != "hello, how are you today?" {
+		t.Fatalf("first user message = %v", first)
+	}
+	if s := msgs[1].(map[string]any); s["role"] != "system" || text(s["content"].([]any)[0]) != "mine" {
+		t.Fatalf("caller prompt turn = %v", s)
+	}
+	if !strings.Contains(string(rawBody), `"cache_control":{"type":"ephemeral","ttl":"1h"}`) || strings.Contains(string(rawBody), `\u003c`) {
+		t.Error("1h breakpoints and unescaped text expected")
+	}
+	if strings.Index(string(rawBody), `"model"`) != 1 || strings.Index(string(rawBody), `"messages"`) > strings.Index(string(rawBody), `"system"`) {
+		t.Error("key order")
+	}
+	th := got["thinking"].(map[string]any)
+	if th["type"] != "adaptive" || th["display"] != "updates" || got["output_config"].(map[string]any)["effort"] != "high" ||
+		got["context_management"] == nil {
+		t.Errorf("thinking = %v %v", got["thinking"], got["output_config"])
+	}
+	tool := got["tools"].([]any)[0].(map[string]any)["name"].(string)
+	if !strings.HasPrefix(tool, "mcp__") {
+		t.Errorf("tool = %q", tool)
+	}
+	var uid map[string]string
+	json.Unmarshal([]byte(got["metadata"].(map[string]any)["user_id"].(string)), &uid)
+	if uid["account_uuid"] != "acc-1" || len(uid["device_id"]) != 64 || uid["session_id"] != hdr.Get("X-Claude-Code-Session-Id") {
+		t.Errorf("user_id = %v", uid)
 	}
 	for k, v := range map[string]string{
 		"Authorization": "Bearer tok", "User-Agent": ClaudeCLIUserAgent, "X-App": "cli",
 		"Anthropic-Version": "2023-06-01", "Anthropic-Dangerous-Direct-Browser-Access": "true",
-		"X-Stainless-Lang": "js", "X-Stainless-Runtime": "node",
+		"X-Stainless-Lang": "js", "X-Stainless-Runtime": "node", "X-Claude-1P-Request-Class": "main",
+		"X-Claude-Code-Request-Class": "main", "X-Claude-Code-Sandy-Plover": "[]",
 	} {
 		if hdr.Get(k) != v {
 			t.Errorf("header %s = %q, want %q", k, hdr.Get(k), v)
 		}
 	}
-	if b := hdr.Get("Anthropic-Beta"); !strings.HasPrefix(b, "claude-code-20250219,oauth-2025-04-20,") {
-		t.Errorf("beta = %q", b)
+	if !strings.Contains(text(sys[0]), "cc_prompt_id="+hdr.Get("X-Claude-Code-Prompt-Id")+";") {
+		t.Error("prompt id differs between header and billing block")
 	}
-	if got["metadata"].(map[string]any)["user_id"] == "" {
-		t.Error("metadata.user_id missing")
+	if b := hdr.Get("Anthropic-Beta"); b != claudeBetas(m.ID, map[string]any{"thinking": jobj{{"type", "adaptive"}, {"display", "updates"}}, "diagnostics": jobj{}}) {
+		t.Errorf("beta = %q", b)
 	}
 	// the signature in the sent body must be the one we compute ourselves
 	want := signClaudeBody([]byte(strings.Replace(string(rawBody), cchOf(rawBody), "00000", 1)))
 	if string(want) != string(rawBody) {
 		t.Error("cch does not verify")
+	}
+
+	// the next request of the session carries the previous ids
+	req.Messages = append(req.Messages, *msg, ToolResult("t1", "ok", false))
+	collect(t, d.Stream(context.Background(), m, Auth{Bearer: "tok"}, req))
+	if !strings.Contains(string(rawBody), "cc_prev_req=req_prev;") || !strings.Contains(string(rawBody), `"previous_message_id":"msg_prev"`) ||
+		!strings.Contains(string(rawBody), "cc_prompt_index=0; cc_turn_index=2;") {
+		t.Errorf("second request: %s", rawBody)
+	}
+}
+
+func TestAnthropicOAuthLegacyModelGetsSystemReminder(t *testing.T) {
+	b, _, _, _ := (&AnthropicMessages{}).oauthBody(Model{ID: "claude-sonnet-4-6"}, Request{System: "mine", Messages: []Message{UserText("hi")}}, Auth{Bearer: "t"})
+	msgs := b["messages"].([]jobj)
+	if len(msgs) != 1 {
+		t.Fatalf("no role=system turn for legacy models: %v", msgs)
+	}
+	blocks := blocksOf(msgs[0])
+	if len(blocks) != 3 || blocks[1].get("text") != "<system-reminder>\nmine\n</system-reminder>" || blocks[2].get("text") != "hi" {
+		t.Fatalf("blocks = %v", blocks)
+	}
+	if _, ok := b["thinking"]; ok {
+		t.Error("no thinking for a non-reasoning model")
 	}
 }
 
