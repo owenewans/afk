@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en" class="bb-app-shell-root dark" style="--bb-frame-rail-padding: 12px; --bb-frame-rail-control-size: 24px; --bb-frame-window-lip: 8px; --bb-frame-card-radius: 8px; --bb-frame-footer-inset: 7px; --bb-title-bar-control-size: 28px; --bb-title-bar-sidebar-toggle-gap: 5px; --bb-title-bar-trailing-edge-gap: 9px; --sidebar-width: 320px; --sidebar-width-mobile: min(86vw, 360px);">
+<html lang="en" class="afk-root dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#161616">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101011">
 <title>afk</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
@@ -11,66 +11,87 @@
 <script src="markdown-it.min.js" defer></script>
 <script src="app.js" defer></script>
 </head>
-<body class="bb-app-shell">
+<body class="afk-body">
 <div id="root">
-<div id="shell" class="group/sidebar-wrapper flex h-full min-h-0 w-full max-md:overflow-clip">
-  <div id="side" class="group peer text-sidebar-foreground" data-state="expanded" data-collapsible="" data-variant="sidebar" data-side="left">
-    <div class="relative hidden h-full w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear md:block"></div>
-    <div data-sidebar="panel" class="fixed inset-y-0 left-0 z-10 flex h-(--bb-shell-height) w-(--sidebar-width) select-none flex-col bg-sidebar text-sidebar-foreground border-border-seam group-data-[side=left]:border-r">
-      <div class="flex h-full min-h-0 w-full flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
-        <div class="flex h-(--bb-app-chrome-row-height) shrink-0 items-center gap-1 px-2">
-          <button id="new" class="flex h-8 min-w-0 flex-1 cursor-pointer items-center justify-start gap-2 overflow-hidden whitespace-nowrap rounded-md px-2 text-sm font-normal text-sidebar-foreground duration-150 hover:duration-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"><span class="icon icon16" data-icon="new"></span><span class="min-w-0 flex-1 truncate text-left">New session</span></button>
-          <button id="toggle" class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md p-0 text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-foreground" aria-label="Hide sidebar" data-icon="toggle"></button>
+<div id="shell" class="shell">
+  <aside id="side" class="side" aria-label="Sidebar">
+    <div class="side-spacer"></div>
+    <div data-sidebar="panel" class="side-panel">
+      <div class="side-inner">
+        <div class="side-top">
+          <button id="new" type="button" class="new-btn" title="New session (Ctrl+N)">
+            <span class="icon icon16" data-icon="new"></span>
+            <span class="new-label">New session</span>
+          </button>
+          <button id="search-btn" type="button" class="icon-btn" aria-label="Search sessions" title="Search sessions (Ctrl+F)" aria-expanded="false" data-icon="search"></button>
+          <button id="toggle" type="button" class="icon-btn" aria-label="Hide sidebar" title="Hide sidebar (Ctrl+B)" data-icon="toggle"></button>
         </div>
-        <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2">
-          <div class="flex h-7 shrink-0 items-center px-2 text-xs font-normal leading-5 text-muted-foreground">Sessions</div>
-          <div id="sessions" class="mt-1 relative space-y-0.5"></div>
+        <div id="filter-wrap" class="side-filter" hidden>
+          <div class="filter-box">
+            <span class="icon icon14 filter-ic" data-icon="search"></span>
+            <input id="filter" type="text" class="filter-input" placeholder="Search sessions…" autocomplete="off" spellcheck="false">
+            <button id="filter-clear" type="button" class="filter-clear" aria-label="Close search" data-icon="x"></button>
+          </div>
         </div>
-        <section id="limits" hidden aria-label="Usage" class="mx-2 flex min-h-0 max-h-[50dvh] flex-col overflow-hidden rounded-lg border border-sidebar-border bg-sidebar-accent/50"></section>
-        <div class="flex shrink-0 items-center gap-1 p-2">
-          <button id="settings" class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md p-0 text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-foreground" aria-label="Settings" data-icon="settings"></button>
-          <button id="usage" class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md p-0 text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-foreground" aria-label="Usage" aria-expanded="false" data-icon="usage"></button>
-          <button id="phone" class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md p-0 text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-foreground" aria-label="Phone" data-icon="phone"></button>
+        <div class="side-list-scroll">
+          <div id="sessions" class="sessions-list"></div>
+        </div>
+        <section id="limits" hidden aria-label="Usage" class="limits-card"></section>
+        <div class="side-foot">
+          <button id="settings" type="button" class="icon-btn" aria-label="Settings" title="Settings" data-icon="settings"></button>
+          <button id="usage" type="button" class="icon-btn" aria-label="Usage" title="Usage" aria-expanded="false" data-icon="usage"></button>
+          <button id="phone" type="button" class="icon-btn" aria-label="Phone" title="Phone" data-icon="phone"></button>
         </div>
       </div>
+      <div id="side-resize" class="side-resize" title="Drag to resize"></div>
     </div>
-  </div>
-  <main id="main" data-sidebar="inset" class="relative flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background max-md:z-30 max-md:[transition:translate_220ms_cubic-bezier(0.32,0.72,0,1)] data-[sidebar-shelf=open]:translate-x-(--sidebar-width-mobile)">
-    <header class="h-(--bb-app-chrome-row-height) border-b border-border-seam-vertical/60 bg-surface-scrim relative shrink-0 select-none px-3">
-      <div class="flex h-(--bb-app-chrome-row-height) items-center relative z-10 gap-1 md:gap-2">
-        <button id="show" class="size-8 shrink-0 cursor-pointer items-center justify-center rounded-md p-0 text-muted-foreground hover:bg-state-hover hover:text-foreground" aria-label="Show sidebar" data-icon="toggle"></button>
-        <div class="flex min-w-0 flex-1 items-center pl-1">
-          <div class="pointer-events-auto flex min-w-0 max-w-full items-center gap-2">
-            <p class="relative min-w-0 text-sm font-normal transition-colors"><span class="bb-thread-title"><span id="title" class="truncate whitespace-pre"></span></span></p>
-            <button id="actions" class="inline-flex cursor-pointer items-center justify-center text-sm font-medium transition-colors duration-150 hover:duration-0 hover:bg-state-hover hover:text-foreground select-none h-[28px] w-[28px] rounded-md p-0" aria-label="Session actions"><span class="icon16" data-icon="dots"></span></button>
+  </aside>
+
+  <main id="main" class="main home">
+    <header class="topbar">
+      <div class="topbar-row">
+        <div class="topbar-left">
+          <button id="show" type="button" class="icon-btn" aria-label="Show sidebar" title="Show sidebar (Ctrl+B)" data-icon="toggle"></button>
+          <div id="title-wrap" class="title-wrap">
+            <span id="title" class="title-text" title="Double-click to rename"></span>
+            <button id="actions" type="button" class="icon-btn title-actions-btn" aria-label="Session actions" title="Session actions" hidden data-icon="dots"></button>
           </div>
         </div>
       </div>
     </header>
-    <div id="scroll" class="thread-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto scroll-pt-4">
-      <div id="chat" class="mx-auto flex w-full min-w-0 flex-col px-4 pb-4 max-w-[760px] gap-2 pt-4"></div>
+
+    <div id="scroll" class="chat-scroll">
+      <div id="chat" class="chat-col"></div>
     </div>
-    <div id="dock" class="relative shrink-0 bg-background">
-      <div class="mx-auto w-full px-4 pb-[max(0px,calc(1rem-var(--bb-content-bottom-inset,0px)))] max-w-[760px] chat-prompt-box">
-        <div class="relative z-20">
-          <div id="panel" class="absolute bottom-full left-0 right-0 mb-2 rounded-md border border-border bg-popover text-popover-foreground shadow-md">
-            <div id="list" class="p-1"></div>
+
+    <div id="jump-wrap" class="jump-wrap" hidden>
+      <button id="jump" type="button" class="jump-btn" aria-label="Scroll to latest" title="Scroll to bottom" data-icon="arrowdown"></button>
+    </div>
+
+    <div id="dock" class="dock">
+      <div class="dock-col">
+        <div class="composer-anchor">
+          <div id="panel" class="cmd-panel">
+            <div id="list" class="cmd-list"></div>
           </div>
-          <form id="composer" class="group/promptbox relative w-full rounded-xl border border-border bg-background shadow-lift">
-            <div id="files" hidden></div>
-            <div class="relative">
-              <textarea id="input" rows="1" autofocus class="block w-full resize-none overflow-y-auto bg-transparent px-4 pb-1 pt-3 outline-none text-sm text-foreground"></textarea>
-              <input id="secret" type="password" autocomplete="off" hidden class="block w-full bg-transparent px-4 pb-1 pt-3 outline-none text-sm text-foreground">
+          <form id="composer" class="composer">
+            <div id="drop-hint" class="drop-hint" hidden>Drop files to attach</div>
+            <div id="files" class="composer-files" hidden></div>
+            <div class="composer-editor">
+              <textarea id="input" rows="1" autofocus class="composer-input" placeholder="Ask anything…"></textarea>
+              <input id="secret" type="password" autocomplete="off" hidden class="composer-secret" placeholder="Paste API key and press Enter…">
             </div>
-            <div class="relative flex shrink-0 select-none flex-row items-center gap-3 pb-2 pl-3.5 pr-[13px] pt-1.5">
-              <div class="flex min-w-9 flex-1 flex-row items-center gap-1">
-                <button id="attach" type="button" class="-ml-1.5 inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-state-hover hover:text-foreground" aria-label="Attach files" data-icon="plus"></button>
+            <div class="composer-bar">
+              <div class="composer-bar-left">
+                <button id="attach" type="button" class="icon-btn composer-attach" aria-label="Attach files" title="Attach files" data-icon="plus"></button>
                 <input id="picker" type="file" multiple hidden>
-                <button id="model" type="button" class="inline-flex cursor-pointer whitespace-nowrap duration-150 hover:duration-0 hover:bg-state-hover data-[state=open]:bg-state-active data-[state=open]:text-foreground rounded-md select-none h-8 w-fit max-w-full min-w-0 items-center justify-start gap-1 px-1 text-xs leading-tight border-none bg-transparent shadow-none transition-none text-muted-foreground font-normal"></button>
+                <button id="model" type="button" class="model-chip" title="Switch model"></button>
               </div>
-              <button id="ring" type="button" class="select-none inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-state-hover" aria-label="Context window" hidden></button>
-              <div id="sendbox" class="ml-1 inline-flex items-center rounded-md transition-colors duration-150 hover:duration-0 bg-foreground text-background">
-                <button id="send" type="submit" class="inline-flex cursor-pointer items-center justify-center font-medium duration-150 hover:duration-0 rounded-md text-xs h-8 px-2 transition-colors"></button>
+              <div class="composer-bar-right">
+                <button id="ring" type="button" class="ring-btn" aria-label="Context window" title="Context window" hidden></button>
+                <div id="sendbox" class="send-wrap">
+                  <button id="send" type="submit" class="send-btn" aria-label="Send"></button>
+                </div>
               </div>
             </div>
           </form>
@@ -80,14 +101,20 @@
   </main>
 </div>
 </div>
+
 <div id="pop" hidden></div>
-<div id="offline" hidden class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-background text-sm text-muted-foreground">
-  <span>No connection</span>
-  <div class="flex gap-2">
-    <button id="reconnect" class="inline-flex cursor-pointer items-center justify-center rounded-md border border-border h-8 px-3 text-xs text-foreground hover:bg-state-hover">Reconnect</button>
-    <button id="rescan" hidden class="inline-flex cursor-pointer items-center justify-center rounded-md border border-border h-8 px-3 text-xs text-foreground hover:bg-state-hover">Scan code</button>
+
+<div id="offline" hidden class="offline-overlay">
+  <div class="offline-card">
+    <div class="offline-title">No connection</div>
+    <div class="offline-sub">afkd is not reachable.</div>
+    <div class="offline-actions">
+      <button id="reconnect" type="button" class="btn-outline">Reconnect</button>
+      <button id="rescan" type="button" hidden class="btn-outline">Scan code</button>
+    </div>
   </div>
 </div>
-<div id="toasts"></div>
+
+<div id="toasts" class="toasts"></div>
 </body>
 </html>

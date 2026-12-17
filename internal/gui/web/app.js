@@ -9,57 +9,104 @@ function el(tag, cls, text) {
   if (text !== undefined) e.textContent = text;
   return e;
 }
+function setText(node, text) {
+  if (node && node.textContent !== text) node.textContent = text;
+}
+// A row shows one line of a step. The engine lays out and paints the whole
+// text even when all but 100 characters are cut off by the ellipsis, and a
+// command can be a 40 KB heredoc, so the row gets a short head of it.
+const ROW_TEXT_MAX = 220;
+function firstLine(s) {
+  if (!s) return "";
+  let start = 0;
+  while (start < s.length && (s.charCodeAt(start) <= 32)) start++;
+  if (start >= s.length) return "";
+  const nl = s.indexOf("\n", start);
+  const end = Math.min(nl < 0 ? s.length : nl, start + ROW_TEXT_MAX * 2);
+  return s.slice(start, end).replace(/^#+\s*/, "").trim().slice(0, ROW_TEXT_MAX);
+}
+function oneLine(s) {
+  if (!s) return "";
+  return s.slice(0, ROW_TEXT_MAX * 4).replace(/\s+/g, " ").trim().slice(0, ROW_TEXT_MAX);
+}
+
+// Pause CSS animations when window/tab is hidden so idle CPU stays at 0%.
+document.addEventListener("visibilitychange", () => {
+  document.documentElement.toggleAttribute("data-hidden", document.hidden);
+});
 
 // Icons are bb's (asset/bb-license) and Hugeicons (asset/hugeicons-license);
 // provider logos are LobeHub's (asset/lobe-icons-license).
 const icons = {
-  plus: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M12 4.5V19.5M19.5 12H4.5\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/></svg>",
-  file: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M14 2.5H7C5.9 2.5 5 3.4 5 4.5V19.5C5 20.6 5.9 21.5 7 21.5H17C18.1 21.5 19 20.6 19 19.5V7.5L14 2.5ZM14 2.5V7.5H19\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/></svg>",
-  x: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M18 6L6 18M6 6L18 18\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"/></svg>",
-  code: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M17 8L18.8398 9.85008C19.6133 10.6279 20 11.0168 20 11.5C20 11.9832 19.6133 12.3721 18.8398 13.1499L17 15\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/><path d=\"M7 8L5.16019 9.85008C4.38673 10.6279 4 11.0168 4 11.5C4 11.9832 4.38673 12.3721 5.16019 13.1499L7 15\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/><path d=\"M14.5 4L9.5 20\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/></svg>",
-  bug: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M3.01309 4.99084C2.89323 6.05084 3.55249 8.42285 6.48923 8.42285\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M17.5951 8.38081C18.8357 8.57881 21.1132 7.49881 20.9957 5.00281\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M20.9928 20.9989C21.0528 19.9429 20.1777 17.5549 17.599 17.4229\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M6.45163 17.4708C5.65013 17.2308 3.01306 18.3348 3.01306 20.9988\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M9.3299 6.11884C9.35388 5.09884 9.84533 2.99884 12.0029 2.99884C13.9208 2.99884 14.5861 4.61884 14.676 6.11884M6.26131 9.41884C6.38118 8.63884 7.29216 6.81484 9.36586 6.63484C11.4635 6.55564 14.3403 6.58684 14.8797 6.67084C15.5869 6.73377 17.2951 7.43884 17.7506 9.41884C17.9124 10.4388 17.8285 11.8788 17.8524 12.7188C17.8165 13.5588 17.9207 15.2623 17.7565 16.1388C17.6367 17.0988 16.9894 18.4668 16.1024 19.3068C14.7838 20.7228 11.1639 22.2108 8.03534 19.4508C6.41713 17.8908 6.30925 16.3788 6.18939 15.7788C6.15725 15.4571 6.15875 13.8763 6.16541 12.3588C6.14144 11.046 6.17235 9.78063 6.26131 9.41884Z\" stroke=\"currentColor\" stroke-width=\"1.5\"/><path d=\"M3.01306 12.8988H5.9498\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M20.9929 12.8988L18.1161 12.8988\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M12.0033 16.4988L12.0033 20.2788\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/></svg>",
-  db: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><ellipse cx=\"12\" cy=\"5\" rx=\"8\" ry=\"3\" stroke=\"currentColor\" stroke-width=\"1.5\"/><path d=\"M7 10.842C7.60158 11.0229 8.27434 11.1718 9 11.282\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M20 12C20 13.6569 16.4183 15 12 15C7.58172 15 4 13.6569 4 12\" stroke=\"currentColor\" stroke-width=\"1.5\"/><path d=\"M7 17.842C7.60158 18.0229 8.27434 18.1718 9 18.282\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M20 5V19C20 20.6569 16.4183 22 12 22C7.58172 22 4 20.6569 4 19V5\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg>",
-  terminal2: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M7 7L8.22654 8.05719C8.74218 8.50163 9 8.72386 9 9C9 9.27614 8.74218 9.49836 8.22654 9.94281L7 11\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/><path d=\"M11 11H14\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/><path d=\"M12 21C15.7497 21 17.6246 21 18.9389 20.0451C19.3634 19.7367 19.7367 19.3634 20.0451 18.9389C21 17.6246 21 15.7497 21 12C21 8.25027 21 6.3754 20.0451 5.06107C19.7367 4.6366 19.3634 4.26331 18.9389 3.95491C17.6246 3 15.7497 3 12 3C8.25027 3 6.3754 3 5.06107 3.95491C4.6366 4.26331 4.26331 4.6366 3.95491 5.06107C3 6.3754 3 8.25027 3 12C3 15.7497 3 17.6246 3.95491 18.9389C4.26331 19.3634 4.6366 19.7367 5.06107 20.0451C6.3754 21 8.25027 21 12 21Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/></svg>",
-  bolt: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M8.62814 12.6736H8.16918C6.68545 12.6736 5.94358 12.6736 5.62736 12.1844C5.31114 11.6953 5.61244 11.0138 6.21504 9.65083L8.02668 5.55323C8.57457 4.314 8.84852 3.69438 9.37997 3.34719C9.91142 3 10.5859 3 11.935 3H14.0244C15.6632 3 16.4826 3 16.7916 3.53535C17.1007 4.0707 16.6942 4.78588 15.8811 6.21623L14.8092 8.10188C14.405 8.81295 14.2029 9.16849 14.2057 9.45952C14.2094 9.83775 14.4105 10.1862 14.7354 10.377C14.9854 10.5239 15.3927 10.5239 16.2074 10.5239C17.2373 10.5239 17.7523 10.5239 18.0205 10.7022C18.3689 10.9338 18.5513 11.3482 18.4874 11.7632C18.4382 12.0826 18.0918 12.4656 17.399 13.2317L11.8639 19.3523C10.7767 20.5545 10.2331 21.1556 9.86807 20.9654C9.50303 20.7751 9.67833 19.9822 10.0289 18.3962L10.7157 15.2896C10.9826 14.082 11.1161 13.4782 10.7951 13.0759C10.4741 12.6736 9.85877 12.6736 8.62814 12.6736Z\" stroke=\"currentColor\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/></svg>",
-  flask: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M14.5405 2V4.48622C14.5405 6.23417 14.5405 7.10814 14.7545 7.94715C14.9685 8.78616 15.3879 9.55654 16.2267 11.0973L17.3633 13.1852C19.5008 17.1115 20.5696 19.0747 19.6928 20.53L19.6792 20.5522C18.7896 22 16.5264 22 12 22C7.47357 22 5.21036 22 4.3208 20.5522L4.30725 20.53C3.43045 19.0747 4.49918 17.1115 6.63666 13.1852L7.7733 11.0973C8.61209 9.55654 9.03149 8.78616 9.24548 7.94715C9.45947 7.10814 9.45947 6.23417 9.45947 4.48622V2\" stroke=\"currentColor\" stroke-width=\"1.5\"/><path d=\"M9 16.002L9.00868 15.9996\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"/><path d=\"M15 18.002L15.0087 17.9996\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"/><path d=\"M8 2L16 2\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/><path d=\"M7.5 11.5563C8.5 10.4029 10.0994 11.2343 12 12.3182C14.5 13.7439 16 12.65 16.5 11.6152\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/></svg>",
-  cog: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M21.3175 7.14139L20.8239 6.28479C20.4506 5.63696 20.264 5.31305 19.9464 5.18388C19.6288 5.05472 19.2696 5.15664 18.5513 5.36048L17.3311 5.70418C16.8725 5.80994 16.3913 5.74994 15.9726 5.53479L15.6357 5.34042C15.2766 5.11043 15.0004 4.77133 14.8475 4.37274L14.5136 3.37536C14.294 2.71534 14.1842 2.38533 13.9228 2.19657C13.6615 2.00781 13.3143 2.00781 12.6199 2.00781H11.5051C10.8108 2.00781 10.4636 2.00781 10.2022 2.19657C9.94085 2.38533 9.83106 2.71534 9.61149 3.37536L9.27753 4.37274C9.12465 4.77133 8.84845 5.11043 8.48937 5.34042L8.15249 5.53479C7.73374 5.74994 7.25259 5.80994 6.79398 5.70418L5.57375 5.36048C4.85541 5.15664 4.49625 5.05472 4.17867 5.18388C3.86109 5.31305 3.67445 5.63696 3.30115 6.28479L2.80757 7.14139C2.45766 7.74864 2.2827 8.05227 2.31666 8.37549C2.35061 8.69871 2.58483 8.95918 3.05326 9.48012L4.0843 10.6328C4.3363 10.9518 4.51521 11.5078 4.51521 12.0077C4.51521 12.5078 4.33636 13.0636 4.08433 13.3827L3.05326 14.5354C2.58483 15.0564 2.35062 15.3168 2.31666 15.6401C2.2827 15.9633 2.45766 16.2669 2.80757 16.8741L3.30114 17.7307C3.67443 18.3785 3.86109 18.7025 4.17867 18.8316C4.49625 18.9608 4.85542 18.8589 5.57377 18.655L6.79394 18.3113C7.25263 18.2055 7.73387 18.2656 8.15267 18.4808L8.4895 18.6752C8.84851 18.9052 9.12464 19.2442 9.2775 19.6428L9.61149 20.6403C9.83106 21.3003 9.94085 21.6303 10.2022 21.8191C10.4636 22.0078 10.8108 22.0078 11.5051 22.0078H12.6199C13.3143 22.0078 13.6615 22.0078 13.9228 21.8191C14.1842 21.6303 14.294 21.3003 14.5136 20.6403L14.8476 19.6428C15.0004 19.2442 15.2765 18.9052 15.6356 18.6752L15.9724 18.4808C16.3912 18.2656 16.8724 18.2055 17.3311 18.3113L18.5513 18.655C19.2696 18.8589 19.6288 18.9608 19.9464 18.8316C20.264 18.7025 20.4506 18.3785 20.8239 17.7307L21.3175 16.8741C21.6674 16.2669 21.8423 15.9633 21.8084 15.6401C21.7744 15.3168 21.5402 15.0564 21.0718 14.5354L20.0407 13.3827C19.7887 13.0636 19.6098 12.5078 19.6098 12.0077C19.6098 11.5078 19.7888 10.9518 20.0407 10.6328L21.0718 9.48012C21.5402 8.95918 21.7744 8.69871 21.8084 8.37549C21.8423 8.05227 21.6674 7.74864 21.3175 7.14139Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M15.5195 12C15.5195 13.933 13.9525 15.5 12.0195 15.5C10.0865 15.5 8.51953 13.933 8.51953 12C8.51953 10.067 10.0865 8.5 12.0195 8.5C13.9525 8.5 15.5195 10.067 15.5195 12Z\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg>",
-  globe: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><circle cx=\"12\" cy=\"12\" r=\"10\" stroke=\"currentColor\" stroke-width=\"1.5\"/><path d=\"M8 12C8 18 12 22 12 22C12 22 16 18 16 12C16 6 12 2 12 2C12 2 8 6 8 12Z\" stroke=\"currentColor\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/><path d=\"M21 15H3\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/><path d=\"M21 9H3\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/></svg>",
-  lock: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M12 16.5V14.5\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\"/><path d=\"M4.2678 18.8447C4.49268 20.515 5.87612 21.8235 7.55965 21.9009C8.97626 21.966 10.4153 22 12 22C13.5847 22 15.0237 21.966 16.4403 21.9009C18.1239 21.8235 19.5073 20.515 19.7322 18.8447C19.8789 17.7547 20 16.6376 20 15.5C20 14.3624 19.8789 13.2453 19.7322 12.1553C19.5073 10.485 18.1239 9.17649 16.4403 9.09909C15.0237 9.03397 13.5847 9 12 9C10.4153 9 8.97626 9.03397 7.55965 9.09909C5.87612 9.17649 4.49268 10.485 4.2678 12.1553C4.12104 13.2453 3.99999 14.3624 3.99999 15.5C3.99999 16.6376 4.12104 17.7547 4.2678 18.8447Z\" stroke=\"currentColor\" stroke-width=\"1.5\"/><path d=\"M7.5 9V6.5C7.5 4.01472 9.51472 2 12 2C14.4853 2 16.5 4.01472 16.5 6.5V9\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/></svg>",
-  send2: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M21.0477 3.05293C18.8697 0.707363 2.48648 6.4532 2.50001 8.551C2.51535 10.9299 8.89809 11.6617 10.6672 12.1581C11.7311 12.4565 12.016 12.7625 12.2613 13.8781C13.3723 18.9305 13.9301 21.4435 15.2014 21.4996C17.2278 21.5892 23.1733 5.342 21.0477 3.05293Z\" stroke=\"currentColor\" stroke-width=\"1.5\"/><path d=\"M11.5 12.5L15 9\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/></svg>",
-  chat: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M12.0045 12H12.0135M16 12H16.009M8.009 12H8.01797\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"/><path d=\"M21.5 12C21.5 17.2467 17.2467 21.5 12 21.5C10.3719 21.5 8.8394 21.0904 7.5 20.3687C5.63177 19.362 4.37462 20.2979 3.26592 20.4658C3.09774 20.4913 2.93024 20.4302 2.80997 20.31C2.62741 20.1274 2.59266 19.8451 2.6935 19.6074C3.12865 18.5818 3.5282 16.6382 2.98341 15C2.6698 14.057 2.5 13.0483 2.5 12C2.5 6.75329 6.75329 2.5 12 2.5C17.2467 2.5 21.5 6.75329 21.5 12Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/></svg>",
-  phone: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M12 19H12.01\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"/><path d=\"M13.5 2H10.5C8.14298 2 6.96447 2 6.23223 2.73223C5.5 3.46447 5.5 4.64298 5.5 7V17C5.5 19.357 5.5 20.5355 6.23223 21.2678C6.96447 22 8.14298 22 10.5 22H13.5C15.857 22 17.0355 22 17.7678 21.2678C18.5 20.5355 18.5 19.357 18.5 17V7C18.5 4.64298 18.5 3.46447 17.7678 2.73223C17.0355 2 15.857 2 13.5 2Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/></svg>",
-  edit: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M16.4249 4.60509L17.4149 3.6151C18.2351 2.79497 19.5648 2.79497 20.3849 3.6151C21.205 4.43524 21.205 5.76493 20.3849 6.58507L19.3949 7.57506M16.4249 4.60509L9.76558 11.2644C9.25807 11.772 8.89804 12.4078 8.72397 13.1041L8 16L10.8959 15.276C11.5922 15.102 12.228 14.7419 12.7356 14.2344L19.3949 7.57506M16.4249 4.60509L19.3949 7.57506\" stroke=\"currentColor\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/><path d=\"M18.9999 13.5C18.9999 16.7875 18.9999 18.4312 18.092 19.5376C17.9258 19.7401 17.7401 19.9258 17.5375 20.092C16.4312 21 14.7874 21 11.4999 21H11C7.22876 21 5.34316 21 4.17159 19.8284C3.00003 18.6569 3 16.7712 3 13V12.5C3 9.21252 3 7.56879 3.90794 6.46244C4.07417 6.2599 4.2599 6.07417 4.46244 5.90794C5.56879 5 7.21252 5 10.5 5\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/></svg>",
-  key: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M15.5 14.5C18.8137 14.5 21.5 11.8137 21.5 8.5C21.5 5.18629 18.8137 2.5 15.5 2.5C12.1863 2.5 9.5 5.18629 9.5 8.5C9.5 9.38041 9.68962 10.2165 10.0303 10.9697L2.5 18.5V21.5H5.5V19.5H7.5V17.5H9.5L13.0303 13.9697C13.7835 14.3104 14.6196 14.5 15.5 14.5Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/><path d=\"M17.5 6.5L16.5 7.5\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"/></svg>",
-  toggle: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M2 12C2 8.31087 2 6.4663 2.81382 5.15877C3.1149 4.67502 3.48891 4.25427 3.91891 3.91554C5.08116 3 6.72077 3 10 3H14C17.2792 3 18.9188 3 20.0811 3.91554C20.5111 4.25427 20.8851 4.67502 21.1862 5.15877C22 6.4663 22 8.31087 22 12C22 15.6891 22 17.5337 21.1862 18.8412C20.8851 19.325 20.5111 19.7457 20.0811 20.0845C18.9188 21 17.2792 21 14 21H10C6.72077 21 5.08116 21 3.91891 20.0845C3.48891 19.7457 3.1149 19.325 2.81382 18.8412C2 17.5337 2 15.6891 2 12Z\" stroke=\"currentColor\" stroke-width=\"1.5\"></path><path d=\"M9.5 3L9.5 21\" stroke=\"currentColor\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path><path d=\"M5 7H6M5 10H6\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path></svg>",
-  home: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M12.8924 2.80982L21.4876 9.59547C21.8112 9.85095 22 10.2405 22 10.6528C22 11.3969 21.3969 12 20.6528 12H20V15.5C20 18.3284 20 19.7426 19.1213 20.6213C18.2426 21.5 16.8284 21.5 14 21.5H10C7.17157 21.5 5.75736 21.5 4.87868 20.6213C4 19.7426 4 18.3284 4 15.5V12H3.34716C2.60315 12 2 11.3969 2 10.6528C2 10.2405 2.1888 9.85095 2.5124 9.59547L11.1076 2.80982C11.3617 2.60915 11.6761 2.5 12 2.5C12.3239 2.5 12.6383 2.60915 12.8924 2.80982Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path><path d=\"M14.5 21.5V17C14.5 16.0654 14.5 15.5981 14.299 15.25C14.1674 15.022 13.978 14.8326 13.75 14.701C13.4019 14.5 12.9346 14.5 12 14.5C11.0654 14.5 10.5981 14.5 10.25 14.701C10.022 14.8326 9.83261 15.022 9.70096 15.25C9.5 15.5981 9.5 16.0654 9.5 17V21.5\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path></svg>",
-  search: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M17 17L21 21\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path><path d=\"M19 11C19 6.58172 15.4183 3 11 3C6.58172 3 3 6.58172 3 11C3 15.4183 6.58172 19 11 19C15.4183 19 19 15.4183 19 11Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path></svg>",
-  settings: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M3.95631 10.5829L3.03254 9.07084C2.74505 8.60024 2.7389 8.00978 3.01652 7.5333L3.63533 6.47124C3.90953 6.00064 4.41721 5.71571 4.96162 5.7269L6.69131 5.76245C6.92616 5.76728 7.15379 5.68727 7.34333 5.54846C7.79531 5.21745 8.28334 4.93276 8.80042 4.70139C9.01191 4.60675 9.19222 4.45165 9.30469 4.24903L10.1203 2.77965C10.3847 2.30328 10.8865 2.00781 11.4312 2.00781H12.6937C13.2384 2.00781 13.7403 2.30329 14.0047 2.77966L14.8202 4.24902C14.9327 4.45165 15.113 4.60675 15.3245 4.70139C15.8416 4.93274 16.3296 5.2174 16.7815 5.54838C16.9711 5.68718 17.1987 5.76718 17.4336 5.76235L19.1634 5.72676C19.7078 5.71557 20.2155 6.00049 20.4897 6.47111L21.1085 7.53314C21.3862 8.00963 21.38 8.60009 21.0925 9.07068L20.1687 10.5828C20.0481 10.7803 20.002 11.0134 20.0235 11.2439C20.0707 11.7486 20.0707 12.267 20.0235 12.7717C20.002 13.0022 20.0481 13.2353 20.1687 13.4329L21.0924 14.9448C21.3799 15.4154 21.3861 16.0058 21.1084 16.4823L20.4896 17.5444C20.2154 18.015 19.7077 18.2999 19.1633 18.2887L17.4338 18.2531C17.1989 18.2483 16.9713 18.3283 16.7817 18.4671C16.3297 18.7982 15.8416 19.0829 15.3245 19.3142C15.113 19.4089 14.9327 19.564 14.8202 19.7666L14.0047 21.236C13.7403 21.7123 13.2384 22.0078 12.6937 22.0078H11.4312C10.8866 22.0078 10.3847 21.7123 10.1203 21.236L9.30468 19.7665C9.19222 19.5639 9.01191 19.4088 8.80042 19.3142C8.28329 19.0828 7.79519 18.798 7.34316 18.467C7.15362 18.3282 6.92597 18.2482 6.69111 18.253L4.96175 18.2886C4.41733 18.2998 3.90963 18.0148 3.63543 17.5442L3.01663 16.4822C2.739 16.0057 2.74515 15.4152 3.03264 14.9446L3.95631 13.4327C4.07699 13.2351 4.12309 13.002 4.10154 12.7715C4.05437 12.267 4.05438 11.7486 4.10154 11.244C4.12308 11.0135 4.07699 10.7805 3.95631 10.5829Z\" stroke=\"currentColor\" stroke-width=\"1.5\"></path><circle cx=\"12.0625\" cy=\"12.0078\" r=\"3.5\" stroke=\"currentColor\" stroke-width=\"1.5\"></circle></svg>",
-  usage: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M8 9V17\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path><path d=\"M13 5V17\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path><path d=\"M18 13V17\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path><path d=\"M3 3V13C3 16.7712 3 18.6569 4.17157 19.8284C5.34315 21 7.22876 21 11 21H21\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path></svg>",
-  new: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M12 21.5C17.2467 21.5 21.5 17.2467 21.5 12C21.5 6.75329 17.2467 2.5 12 2.5C6.75329 2.5 2.5 6.75329 2.5 12C2.5 13.3377 2.66372 14.5604 3.1189 15.6954C3.81756 17.4374 3.68195 18.9241 2.5 20.5C3.86146 21.1644 5.86811 21.1419 7 20.0725C8.45323 20.9748 10.1636 21.5 12 21.5Z\" stroke=\"currentColor\" stroke-linecap=\"square\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path><path d=\"M15.5 12H8.5M12 8.5V15.5\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path></svg>",
-  dots: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M6.00449 12.5V12M18.0045 12.5V12M12.0045 12.5V12M7.00449 12.5C7.00449 11.9477 6.55677 11.5 6.00449 11.5C5.4522 11.5 5.00449 11.9477 5.00449 12.5C5.00449 13.0523 5.4522 13.5 6.00449 13.5C6.55677 13.5 7.00449 13.0523 7.00449 12.5ZM19.0045 12.5C19.0045 11.9477 18.5568 11.5 18.0045 11.5C17.4522 11.5 17.0045 11.9477 17.0045 12.5C17.0045 13.0523 17.4522 13.5 18.0045 13.5C18.5568 13.5 19.0045 13.0523 19.0045 12.5ZM13.0045 12.5C13.0045 11.9477 12.5568 11.5 12.0045 11.5C11.4522 11.5 11.0045 11.9477 11.0045 12.5C11.0045 13.0523 11.4522 13.5 12.0045 13.5C12.5568 13.5 13.0045 13.0523 13.0045 12.5Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path></svg>",
-  spinner: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M7.5 7.5L8.72654 8.55719C9.24218 9.00163 9.5 9.22386 9.5 9.5C9.5 9.77614 9.24218 9.99836 8.72654 10.4428L7.5 11.5\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path><path d=\"M11.5 12.5H15.5\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path><path d=\"M12 21C15.7497 21 17.6246 21 18.9389 20.0451C19.3634 19.7367 19.7367 19.3634 20.0451 18.9389C21 17.6246 21 15.7497 21 12C21 8.25027 21 6.3754 20.0451 5.06107C19.7367 4.6366 19.3634 4.26331 18.9389 3.95491C17.6246 3 15.7497 3 12 3C8.25027 3 6.3754 3 5.06107 3.95491C4.6366 4.26331 4.26331 4.6366 3.95491 5.06107C3 6.3754 3 8.25027 3 12C3 15.7497 3 17.6246 3.95491 18.9389C4.26331 19.3634 4.6366 19.7367 5.06107 20.0451C6.3754 21 8.25027 21 12 21Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path></svg>",
-  chevdown: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M18 9.00005C18 9.00005 13.5811 15 12 15C10.4188 15 6 9 6 9\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path></svg>",
-  send: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M20 3V5.07692C20 7.07786 20 8.07833 19.8547 8.91545C19.0547 13.5235 15.0934 17.1376 10.0426 17.8674C9.12509 18 7.19318 18 5 18\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path><path d=\"M7 21C6.39316 20.4102 4 18.8403 4 18C4 17.1597 6.39316 15.5898 7 15\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path></svg>",
-  copy: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M7.5 14.5C7.5 11.2002 7.5 9.55025 8.52513 8.52513C9.55025 7.5 11.2002 7.5 14.5 7.5C17.7998 7.5 19.4497 7.5 20.4749 8.52513C21.5 9.55025 21.5 11.2002 21.5 14.5C21.5 17.7998 21.5 19.4497 20.4749 20.4749C19.4497 21.5 17.7998 21.5 14.5 21.5C11.2002 21.5 9.55025 21.5 8.52513 20.4749C7.5 19.4497 7.5 17.7998 7.5 14.5Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path><path d=\"M7.5 16.5C6.10355 16.5 5.40533 16.5 4.84402 16.3036C3.83866 15.9518 3.0482 15.1613 2.69641 14.156C2.5 13.5947 2.5 12.8964 2.5 11.5V9.5C2.5 6.20017 2.5 4.55025 3.52513 3.52513C4.55025 2.5 6.20017 2.5 9.5 2.5H11.5C12.8964 2.5 13.5947 2.5 14.156 2.69641C15.1613 3.0482 15.9518 3.83866 16.3036 4.84402C16.5 5.40533 16.5 6.10355 16.5 7.5\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path></svg>",
-  terminal: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M7.5 7.5L8.72654 8.55719C9.24218 9.00163 9.5 9.22386 9.5 9.5C9.5 9.77614 9.24218 9.99836 8.72654 10.4428L7.5 11.5\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path><path d=\"M11.5 12.5H15.5\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path><path d=\"M12 21C15.7497 21 17.6246 21 18.9389 20.0451C19.3634 19.7367 19.7367 19.3634 20.0451 18.9389C21 17.6246 21 15.7497 21 12C21 8.25027 21 6.3754 20.0451 5.06107C19.7367 4.6366 19.3634 4.26331 18.9389 3.95491C17.6246 3 15.7497 3 12 3C8.25027 3 6.3754 3 5.06107 3.95491C4.6366 4.26331 4.26331 4.6366 3.95491 5.06107C3 6.3754 3 8.25027 3 12C3 15.7497 3 17.6246 3.95491 18.9389C4.26331 19.3634 4.6366 19.7367 5.06107 20.0451C6.3754 21 8.25027 21 12 21Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path></svg>",
-  chevright: "<svg viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 4l4 4-4 4\"></path></svg>",
-  magnify: "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M17 17L21 21\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path><path d=\"M19 11C19 6.58172 15.4183 3 11 3C6.58172 3 3 6.58172 3 11C3 15.4183 6.58172 19 11 19C15.4183 19 19 15.4183 19 11Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.5\"></path></svg>",
-  check: "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m5 13 4.5 4.5L19 7\"/></svg>",
-  stop: "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"6.5\" y=\"6.5\" width=\"11\" height=\"11\" rx=\"2\" fill=\"currentColor\"/></svg>",
-  refresh: "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 12a8 8 0 1 1-2.3-5.6L20 8.5\"/><path d=\"M20 3.5v5h-5\"/></svg>",
-  brain: "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 5a3 3 0 0 0-6 .5A3.5 3.5 0 0 0 4 12a3.5 3.5 0 0 0 3 5.5A2.6 2.6 0 0 0 12 19zM12 5a3 3 0 0 1 6 .5 3.5 3.5 0 0 1 2 6.5 3.5 3.5 0 0 1-3 5.5A2.6 2.6 0 0 1 12 19z\"/></svg>",
-  key: "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"8\" cy=\"15\" r=\"4.5\"/><path d=\"m11.5 11.5 8-8M16 7l3 3\"/></svg>",
-  compact: "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 4h14M5 20h14M12 7v4M12 17v-4M9 9l3 3 3-3M9 15l3-3 3 3\"/></svg>",
-  run: "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"8.5\" stroke-dasharray=\"3.2 3.5\"/></svg>",
+  plus: '<svg viewBox="0 0 24 24" fill="none"><path d="M12 4.5V19.5M19.5 12H4.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg>',
+  file: '<svg viewBox="0 0 24 24" fill="none"><path d="M14 2.5H7C5.9 2.5 5 3.4 5 4.5V19.5C5 20.6 5.9 21.5 7 21.5H17C18.1 21.5 19 20.6 19 19.5V7.5L14 2.5ZM14 2.5V7.5H19" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg>',
+  x: '<svg viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6L18 18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/></svg>',
+  code: '<svg viewBox="0 0 24 24" fill="none"><path d="M17 8L18.84 9.85C19.61 10.63 20 11.02 20 11.5C20 11.98 19.61 12.37 18.84 13.15L17 15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/><path d="M7 8L5.16 9.85C4.39 10.63 4 11.02 4 11.5C4 11.98 4.39 12.37 5.16 13.15L7 15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/><path d="M14.5 4L9.5 20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg>',
+  bug: '<svg viewBox="0 0 24 24" fill="none"><path d="M3.01 4.99C2.89 6.05 3.55 8.42 6.49 8.42M17.6 8.38C18.84 8.58 21.11 7.5 21 5M20.99 21C21.05 19.94 20.18 17.55 17.6 17.42M6.45 17.47C5.65 17.23 3.01 18.33 3.01 21M9.33 6.12C9.35 5.1 9.85 3 12 3C13.92 3 14.59 4.62 14.68 6.12M6.26 9.42C6.38 8.64 7.29 6.81 9.37 6.63C11.46 6.56 14.34 6.59 14.88 6.67C15.59 6.73 17.3 7.44 17.75 9.42C17.91 10.44 17.83 11.88 17.85 12.72C17.82 13.56 17.92 15.26 17.76 16.14C17.64 17.1 16.99 18.47 16.1 19.31C14.78 20.72 11.16 22.21 8.04 19.45C6.42 17.89 6.31 16.38 6.19 15.78C6.16 15.46 6.16 13.88 6.17 12.36C6.14 11.05 6.17 9.78 6.26 9.42ZM3.01 12.9H5.95M20.99 12.9H18.12M12 16.5V20.28" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"/></svg>',
+  db: '<svg viewBox="0 0 24 24" fill="none"><ellipse cx="12" cy="5" rx="8" ry="3" stroke="currentColor" stroke-width="1.5"/><path d="M20 12C20 13.66 16.42 15 12 15C7.58 15 4 13.66 4 12" stroke="currentColor" stroke-width="1.5"/><path d="M20 5V19C20 20.66 16.42 22 12 22C7.58 22 4 20.66 4 19V5" stroke="currentColor" stroke-width="1.5"/></svg>',
+  terminal2: '<svg viewBox="0 0 24 24" fill="none"><path d="M7 8L9.5 10.25L7 12.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/><path d="M11.5 13H15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/><rect x="3" y="3.5" width="18" height="17" rx="4" stroke="currentColor" stroke-width="1.5"/></svg>',
+  bolt: '<svg viewBox="0 0 24 24" fill="none"><path d="M13 2.5L4.5 13.5H11.5L10.5 21.5L19.5 10.5H12.5L13 2.5Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg>',
+  flask: '<svg viewBox="0 0 24 24" fill="none"><path d="M9.5 3V8.2L4.8 16.8C3.9 18.5 5.1 20.5 7 20.5H17C18.9 20.5 20.1 18.5 19.2 16.8L14.5 8.2V3" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/><path d="M8 3H16M7 13.5H17" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"/></svg>',
+  cog: '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3.25" stroke="currentColor" stroke-width="1.5"/><path d="M12 2.75V5M12 19V21.25M4.75 12H2.5M21.5 12H19.25M6.4 6.4L4.8 4.8M19.2 19.2L17.6 17.6M17.6 6.4L19.2 4.8M4.8 19.2L6.4 17.6" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"/></svg>',
+  globe: '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9.25" stroke="currentColor" stroke-width="1.5"/><path d="M8.2 12C8.2 17.2 12 21.25 12 21.25C12 21.25 15.8 17.2 15.8 12C15.8 6.8 12 2.75 12 2.75C12 2.75 8.2 6.8 8.2 12Z" stroke="currentColor" stroke-width="1.5"/><path d="M3.2 9H20.8M3.2 15H20.8" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" fill="none"><rect x="4.5" y="9.5" width="15" height="11.5" rx="3" stroke="currentColor" stroke-width="1.5"/><path d="M8 9.5V6.75C8 4.54 9.79 2.75 12 2.75C14.21 2.75 16 4.54 16 6.75V9.5M12 14V16.5" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"/></svg>',
+  send2: '<svg viewBox="0 0 24 24" fill="none"><path d="M20.5 3.5L10.8 13.2M20.5 3.5L14.2 20.5L10.8 13.2L3.5 9.8L20.5 3.5Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" fill="none"><path d="M12 20.5C16.97 20.5 21 16.69 21 12C21 7.31 16.97 3.5 12 3.5C7.03 3.5 3 7.31 3 12C3 13.86 3.63 15.58 4.71 16.98L3.5 20.5L7.41 19.35C8.77 20.08 10.34 20.5 12 20.5Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg>',
+  phone: '<svg viewBox="0 0 24 24" fill="none"><path d="M12 19H12.01" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/><path d="M13.5 2H10.5C8.14 2 6.96 2 6.23 2.73C5.5 3.46 5.5 4.64 5.5 7V17C5.5 19.36 5.5 20.54 6.23 21.27C6.96 22 8.14 22 10.5 22H13.5C15.86 22 17.04 22 17.77 21.27C18.5 20.54 18.5 19.36 18.5 17V7C18.5 4.64 18.5 3.46 17.77 2.73C17.04 2 15.86 2 13.5 2Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" fill="none"><path d="M15.8 4.7L19.3 8.2M4.5 19.5L8.6 18.7L19.5 7.8C20.2 7.1 20.2 6 19.5 5.3L18.7 4.5C18 3.8 16.9 3.8 16.2 4.5L5.3 15.4L4.5 19.5Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg>',
+  key: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4.25"/><path d="m11.2 11.8 8.3-8.3M16 6.5l2.8 2.8"/></svg>',
+  toggle: '<svg viewBox="0 0 24 24" fill="none"><path d="M2 12C2 8.31 2 6.47 2.81 5.16C3.11 4.68 3.49 4.25 3.92 3.92C5.08 3 6.72 3 10 3H14C17.28 3 18.92 3 20.08 3.92C20.51 4.25 20.89 4.68 21.19 5.16C22 6.47 22 8.31 22 12C22 15.69 22 17.53 21.19 18.84C20.89 19.33 20.51 19.75 20.08 20.08C18.92 21 17.28 21 14 21H10C6.72 21 5.08 21 3.92 20.08C3.49 19.75 3.11 19.33 2.81 18.84C2 17.53 2 15.69 2 12Z" stroke="currentColor" stroke-width="1.5"/><path d="M9.5 3V21" stroke="currentColor" stroke-linejoin="round" stroke-width="1.5"/><path d="M5 7H6M5 10H6" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7.25" stroke="currentColor" stroke-width="1.5"/><path d="M16.5 16.5L20.5 20.5" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"/></svg>',
+  settings: '<svg viewBox="0 0 24 24" fill="none"><path d="M3.956 10.583L3.033 9.071a1.5 1.5 0 0 1-.016-1.538l.619-1.062a1.5 1.5 0 0 1 1.326-.744l1.73.035c.235.005.462-.075.652-.214.452-.331.94-.615 1.457-.847.211-.095.392-.25.504-.452l.816-1.47a1.5 1.5 0 0 1 1.311-.771h1.262a1.5 1.5 0 0 1 1.311.772l.816 1.469c.112.203.292.358.504.452.517.232 1.005.516 1.457.847.19.139.417.219.652.214l1.73-.035a1.5 1.5 0 0 1 1.326.744l.619 1.062a1.5 1.5 0 0 1-.016 1.538l-.924 1.512c-.12.197-.167.43-.145.661.047.505.047 1.023 0 1.528-.022.23.024.463.145.661l.924 1.512a1.5 1.5 0 0 1 .016 1.537l-.619 1.063a1.5 1.5 0 0 1-1.326.744l-1.73-.036a1.12 1.12 0 0 0-.652.214c-.452.331-.94.616-1.457.847-.212.095-.392.25-.504.453l-.816 1.469a1.5 1.5 0 0 1-1.311.772h-1.262a1.5 1.5 0 0 1-1.311-.772l-.816-1.47a1.12 1.12 0 0 0-.504-.452 8.2 8.2 0 0 1-1.457-.847 1.12 1.12 0 0 0-.652-.214l-1.73.036a1.5 1.5 0 0 1-1.326-.745l-.619-1.062a1.5 1.5 0 0 1 .016-1.537l.924-1.512c.12-.198.167-.431.145-.661a8.3 8.3 0 0 1 0-1.528c.022-.23-.024-.463-.145-.66Z" stroke="currentColor" stroke-width="1.5"/><circle cx="12.06" cy="12.01" r="3.25" stroke="currentColor" stroke-width="1.5"/></svg>',
+  usage: '<svg viewBox="0 0 24 24" fill="none"><path d="M8 9V17M13 5V17M18 13V17" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/><path d="M3 3V13C3 16.77 3 18.66 4.17 19.83C5.34 21 7.23 21 11 21H21" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg>',
+  new: '<svg viewBox="0 0 24 24" fill="none"><path d="M12 21.5C17.25 21.5 21.5 17.25 21.5 12C21.5 6.75 17.25 2.5 12 2.5C6.75 2.5 2.5 6.75 2.5 12C2.5 13.34 2.66 14.56 3.12 15.7C3.82 17.44 3.68 18.92 2.5 20.5C3.86 21.16 5.87 21.14 7 20.07C8.45 20.97 10.16 21.5 12 21.5Z" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round" stroke-width="1.5"/><path d="M15.5 12H8.5M12 8.5V15.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg>',
+  dots: '<svg viewBox="0 0 24 24" fill="none"><circle cx="6" cy="12" r="1.35" fill="currentColor"/><circle cx="12" cy="12" r="1.35" fill="currentColor"/><circle cx="18" cy="12" r="1.35" fill="currentColor"/></svg>',
+  chevdown: '<svg viewBox="0 0 16 16" fill="none"><path d="M4.25 6.25L8 10L11.75 6.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  chevright: '<svg viewBox="0 0 16 16" fill="none"><path d="M6 4.25L9.75 8L6 11.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  send: '<svg viewBox="0 0 24 24" fill="none"><path d="M20 3V5.08C20 7.08 20 8.08 19.85 8.92C19.05 13.52 15.09 17.14 10.04 17.87C9.13 18 7.19 18 5 18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"/><path d="M7 21C6.39 20.41 4 18.84 4 18C4 17.16 6.39 15.59 7 15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"/></svg>',
+  arrowdown: '<svg viewBox="0 0 24 24" fill="none"><path d="M12 5V18.5M12 18.5L6.5 13M12 18.5L17.5 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" fill="none"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M15.5 8.5V6.5C15.5 5.12 14.38 4 13 4H6.5C5.12 4 4 5.12 4 6.5V13C4 14.38 5.12 15.5 6.5 15.5H8.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+  terminal: '<svg viewBox="0 0 24 24" fill="none"><path d="M7.5 8L10 10.25L7.5 12.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/><path d="M11.5 13H15.5" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"/><rect x="3" y="3.5" width="18" height="17" rx="3.5" stroke="currentColor" stroke-width="1.5"/></svg>',
+  magnify: '<svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7.25" stroke="currentColor" stroke-width="1.5"/><path d="M16.5 16.5L20.5 20.5" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" fill="none"><rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor"/></svg>',
+  refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6L20 8.5"/><path d="M20 3.5v5h-5"/></svg>',
+  brain: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5a3 3 0 0 0-6 .5A3.5 3.5 0 0 0 4 12a3.5 3.5 0 0 0 3 5.5A2.6 2.6 0 0 0 12 19zM12 5a3 3 0 0 1 6 .5 3.5 3.5 0 0 1 2 6.5 3.5 3.5 0 0 1-3 5.5A2.6 2.6 0 0 1 12 19z"/></svg>',
+  compact: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14M5 20h14M12 7v4M12 17v-4M9 9l3 3 3-3M9 15l3-3 3 3"/></svg>',
+  run: '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.25" stroke="currentColor" stroke-opacity="0.25" stroke-width="1.8"/><path d="M20.25 12A8.25 8.25 0 0 0 12 3.75" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  wrap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h13a3 3 0 0 1 0 6h-4m0 0 2.5-2.5M13 18l2.5 2.5M4 18h5"/></svg>',
 };
+
+// An icon is one element painted through a CSS mask, in the text colour. An
+// inline <svg> is five elements to style and lay out, which costs ten times
+// more, and a long session shows hundreds of icons.
+// .i-name is an icon element, .ib-name a button that is nothing but its icon,
+// .ia-name puts the icon after the content.
+{
+  let css = "";
+  for (const name in icons) {
+    const svg = icons[name].replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ');
+    const url = 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
+    css += ".i-" + name + ",.ib-" + name + "::before,.ia-" + name + "::after{-webkit-mask-image:" + url + ";mask-image:" + url + "}\n";
+  }
+  const st = document.createElement("style");
+  st.textContent = css;
+  document.head.append(st);
+}
+
 function icon(name, cls) {
-  const s = el("span", "icon " + (cls || "icon16"));
-  s.innerHTML = icons[name];
-  return s;
+  return el("span", "icon " + (cls || "icon16") + " i-" + (icons[name] ? name : "chat"));
+}
+function iconButton(name, cls) {
+  const b = el("button", cls + " ib ib-" + name);
+  b.type = "button";
+  return b;
 }
 document.querySelectorAll("[data-icon]").forEach((e) => {
-  e.insertAdjacentHTML("afterbegin", icons[e.dataset.icon]);
-  e.classList.add("has-icon");
+  const name = e.dataset.icon;
+  if (!icons[name]) return;
+  if (e.tagName === "BUTTON") e.classList.add("ib", "ib-" + name);
+  else e.classList.add("i-" + name);
 });
 
 const logos = {
@@ -69,10 +116,13 @@ const logos = {
   togetherai: "together", xai: "grok", zai: "zai",
 };
 
-// what the namer in afkd can pick for a session
-const sessionIcons = { code: "code", bug: "bug", db: "db", terminal: "terminal2", bolt: "bolt", flask: "flask", cog: "cog", globe: "globe", lock: "lock", send: "send2" };
+const sessionIcons = {
+  code: "code", bug: "bug", db: "db", terminal: "terminal2", bolt: "bolt",
+  flask: "flask", cog: "cog", globe: "globe", lock: "lock", send: "send2",
+};
+
 function logo(provider, cls) {
-  const s = el("span", "logo " + cls), l = logos[provider];
+  const s = el("span", "logo " + (cls || "size-4")), l = logos[provider];
   s.setAttribute("aria-hidden", "true");
   if (l) {
     s.style.maskImage = s.style.webkitMaskImage = "url(logo-" + l + ".svg)";
@@ -84,9 +134,85 @@ function logo(provider, cls) {
   return s;
 }
 
-// ---- connection -------------------------------------------------------------
+// ---- Interface Scale / DPI Zoom (snapped to integer root pixels) ------------
 
-const native = location.protocol === "wails:" || location.hostname === "wails.localhost";
+const SCALE_STEPS = [13, 14, 15, 16, 17, 18, 19, 20, 22];
+const DEFAULT_ROOT_PX = 16;
+
+function currentRootPx() {
+  try {
+    const saved = Number(localStorage.getItem("afk-root-px"));
+    if (SCALE_STEPS.includes(saved)) return saved;
+  } catch {}
+  return DEFAULT_ROOT_PX;
+}
+
+function scalePct(px) {
+  return Math.round((px / DEFAULT_ROOT_PX) * 100);
+}
+
+function applyScale(px, toastIt) {
+  if (!SCALE_STEPS.includes(px)) px = DEFAULT_ROOT_PX;
+  document.documentElement.style.setProperty("--afk-root-px", px + "px");
+  try { localStorage.setItem("afk-root-px", String(px)); } catch {}
+  fit();
+  pop.position();
+  if (toastIt) notify("Scale " + scalePct(px) + "%");
+}
+
+function stepScale(dir, toastIt) {
+  const cur = currentRootPx();
+  const idx = SCALE_STEPS.indexOf(cur);
+  const next = SCALE_STEPS[Math.max(0, Math.min(SCALE_STEPS.length - 1, idx + dir))];
+  if (next !== cur) applyScale(next, toastIt);
+}
+
+document.documentElement.style.setProperty("--afk-root-px", currentRootPx() + "px");
+
+// ---- Resizable Sidebar Persistence ------------------------------------------
+
+const DEFAULT_SIDEBAR_W = 260;
+const sideSpacerEl = document.querySelector(".side-spacer");
+const sidePanelEl = document.querySelector('[data-sidebar="panel"]');
+function applySidebarWidth(w, save) {
+  const clamped = Math.max(210, Math.min(420, Math.round(w)));
+  const px = clamped + "px";
+  if (sideSpacerEl) sideSpacerEl.style.setProperty("--sidebar-w", px);
+  if (sidePanelEl) sidePanelEl.style.setProperty("--sidebar-w", px);
+  if (save) {
+    try { localStorage.setItem("afk-sidebar-w", String(clamped)); } catch {}
+  }
+}
+try {
+  const sw = Number(localStorage.getItem("afk-sidebar-w"));
+  if (sw >= 210 && sw <= 420) applySidebarWidth(sw, false);
+} catch {}
+
+$("side-resize").addEventListener("dblclick", () => applySidebarWidth(DEFAULT_SIDEBAR_W, true));
+$("side-resize").addEventListener("mousedown", (ev) => {
+  if (ev.button !== 0) return;
+  ev.preventDefault();
+  const startX = ev.clientX;
+  const startW = $("side").querySelector('[data-sidebar="panel"]').getBoundingClientRect().width;
+  document.body.classList.add("resizing");
+  let latest = startW;
+  const onMove = (e) => {
+    latest = startW + (e.clientX - startX);
+    applySidebarWidth(latest, false);
+  };
+  const onUp = () => {
+    document.body.classList.remove("resizing");
+    window.removeEventListener("mousemove", onMove);
+    window.removeEventListener("mouseup", onUp);
+    applySidebarWidth(latest, true);
+  };
+  window.addEventListener("mousemove", onMove);
+  window.addEventListener("mouseup", onUp);
+});
+
+// ---- Connection -------------------------------------------------------------
+
+const native = location.protocol === "afk:" || location.protocol === "wails:" || location.hostname === "wails.localhost" || !!(window.go && window.go.main);
 
 const rpc = {
   next: 1,
@@ -164,10 +290,11 @@ async function connect() {
   if (connecting) return;
   connecting = true;
   const b = $("reconnect");
-  b.textContent = "Connecting";
+  b.textContent = "Connecting…";
   try {
     await open();
     state.cfg = await rpc.call("config.get");
+    await systemTheme();
     applyTheme(state.cfg.Theme);
     state.sessions = (await rpc.call("session.list")) || [];
     loadNames();
@@ -175,21 +302,24 @@ async function connect() {
     $("offline").hidden = true;
     draw();
     renderSessions();
-  } catch (e) {
+  } catch {
     $("offline").hidden = false;
   }
   b.textContent = "Reconnect";
   connecting = false;
 }
 
-// ---- state ------------------------------------------------------------------
+// ---- State & Event Stream ---------------------------------------------------
 
 const state = {
   cfg: { Theme: "dark", Model: "", Thinking: "medium" },
   sessions: [],
+  searchOpen: false,
+  filter: "",
   sid: "",
   info: null,
   items: [],
+  first: 0, // the oldest message that is built; earlier ones are built at idle
   work: -1,
   running: false,
   meter: null,
@@ -197,13 +327,49 @@ const state = {
   expand: false,
   efforts: {},
   names: {},
-  menu: null, // {kind, cmd, items, cur, stage, target, confirm, url, code}
+  menu: null,
   pal: 0,
 };
 
-function outputText(s) {
-  return s.split("\n").filter((l) => !l.startsWith("[afk] ")).join("\n").replace(/\s+$/, "");
+function stripAnsi(s) {
+  return s.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");
 }
+
+
+function quickExitCode(raw) {
+  if (!raw) return null;
+  const tail = raw.slice(-96);
+  const m = /\[exit (-?\d+)\]\s*(?:\[afk\][^\n]*\s*)?$/.exec(tail);
+  return m ? Number(m[1]) : null;
+}
+
+function ensureParsedOut(k) {
+  if (k.out === undefined && k.raw !== undefined) {
+    const parsed = parseToolOutput(k.raw);
+    k.out = parsed.out;
+    k.outLen = parsed.out.length;
+    k.raw = undefined;
+    if (parsed.exit !== null) k.exit = parsed.exit;
+  }
+  return k.out;
+}
+
+function parseToolOutput(raw) {
+  const lines = stripAnsi(raw || "")
+    .split("\n")
+    .filter((l) => !l.startsWith("[afk] "));
+  while (lines.length && lines[lines.length - 1].trim() === "") lines.pop();
+  let exit = null;
+  if (lines.length) {
+    const m = /^\[exit (-?\d+)\]$/.exec(lines[lines.length - 1].trim());
+    if (m) {
+      exit = Number(m[1]);
+      lines.pop();
+    }
+  }
+  return { out: lines.join("\n").replace(/\s+$/, ""), exit };
+}
+
 function commandOf(args) {
   if (args && typeof args === "object") return args.command || JSON.stringify(args);
   try {
@@ -231,7 +397,12 @@ function itemsFromMessages(msgs) {
         work = null;
         continue;
       }
-      out.push({ kind: "user", text: textOf(m), files: (m.parts || []).filter((p) => p.kind === "file").map((p) => p.text), at: Date.parse(m.at) });
+      out.push({
+        kind: "user",
+        text: textOf(m),
+        files: (m.parts || []).filter((p) => p.kind === "file").map((p) => p.text),
+        at: Date.parse(m.at),
+      });
       newWork(m.at);
     } else if (m.role === "assistant") {
       if (!work) newWork(m.at);
@@ -240,7 +411,7 @@ function itemsFromMessages(msgs) {
       for (const p of m.parts || []) {
         if (p.kind === "thinking" && !p.redacted && p.text) work.kids.push({ kind: "think", text: p.text });
         else if (p.kind === "text") text += p.text || "";
-        else if (p.kind === "tool_call") calls.push({ kind: "bash", id: p.id, text: commandOf(p.args), out: null });
+        else if (p.kind === "tool_call") calls.push({ kind: "bash", id: p.id, text: commandOf(p.args), out: null, exit: null });
       }
       if (calls.length) {
         if (text.trim()) work.kids.push({ kind: "narr", text });
@@ -251,7 +422,15 @@ function itemsFromMessages(msgs) {
       if (m.stop === "error" && m.err) out.push({ kind: "error", text: m.err });
       bump(m.at);
     } else if (m.role === "tool" && work) {
-      for (const k of work.kids) if (k.kind === "bash" && k.id === m.tool_call_id) k.out = outputText(textOf(m));
+      const raw = textOf(m);
+      const ex = quickExitCode(raw);
+      for (const k of work.kids) {
+        if (k.kind === "bash" && k.id === m.tool_call_id) {
+          k.raw = raw;
+          k.out = undefined;
+          k.exit = ex;
+        }
+      }
       bump(m.at);
     }
   }
@@ -264,7 +443,10 @@ function applyEvent(e) {
   const touch = (it) => { if (it) it.dirty = true; };
   switch (e.type) {
     case "user":
-      state.items.push({ kind: "user", text: e.text || "", files: e.files || [], at: Date.now(), fresh: true }, { kind: "work", start: Date.now(), secs: 0, kids: [], fresh: true });
+      state.items.push(
+        { kind: "user", text: e.text || "", files: e.files || [], at: Date.now(), fresh: true },
+        { kind: "work", start: Date.now(), secs: 0, kids: [], fresh: true }
+      );
       state.work = state.items.length - 1;
       state.running = true;
       touch(w);
@@ -273,39 +455,58 @@ function applyEvent(e) {
     case "thinking": {
       if (!w) break;
       const k = w.kids[w.kids.length - 1];
-      if (k && k.kind === "think") k.text += e.text;
-      else w.kids.push({ kind: "think", text: e.text });
+      if (k && k.kind === "think") {
+        k.text += e.text;
+        k.streaming = true;
+      } else {
+        w.kids.push({ kind: "think", text: e.text, streaming: true });
+      }
       touch(w);
       break;
     }
     case "text":
-      if (!last || last.kind !== "assistant" || state.items.length - 1 <= state.work) state.items.push({ kind: "assistant", text: "", at: Date.now(), fresh: true });
+      if (w) for (const k of w.kids) if (k.streaming) k.streaming = false;
+      if (!last || last.kind !== "assistant" || state.items.length - 1 <= state.work) {
+        state.items.push({ kind: "assistant", text: "", at: Date.now(), fresh: true });
+      }
       state.items[state.items.length - 1].text += e.text;
       touch(state.items[state.items.length - 1]);
       break;
     case "tool":
       if (!w) break;
+      for (const k of w.kids) if (k.streaming) k.streaming = false;
       if (last && last.kind === "assistant" && state.items.length - 1 > state.work) {
         w.kids.push({ kind: "narr", text: last.text });
         state.items.pop();
       }
-      w.kids.push({ kind: "bash", id: e.id, text: commandOf(e.text), out: null });
+      w.kids.push({ kind: "bash", id: e.id, text: commandOf(e.text), out: null, exit: null });
       touch(w);
       break;
-    case "tool_result":
+    case "tool_result": {
       if (!w) break;
-      for (const k of w.kids) if (k.kind === "bash" && k.id === e.id) k.out = outputText(e.text || "");
+      const raw = e.text || "";
+      const ex = quickExitCode(raw);
+      for (const k of w.kids) {
+        if (k.kind === "bash" && k.id === e.id) {
+          k.raw = raw;
+          k.out = undefined;
+          k.exit = ex;
+        }
+      }
       touch(w);
       break;
+    }
     case "notice":
     case "error":
       state.items.push({ kind: e.type, text: e.text, fresh: true });
       break;
     case "idle":
       state.running = false;
+      if (w) for (const k of w.kids) if (k.streaming) k.streaming = false;
       retryPictures();
       if (w && w.start > 0) w.secs = (Date.now() - w.start) / 1000;
       touch(w);
+      if (last && last.kind === "assistant") touch(last);
       break;
     case "resync":
       attach(state.sid);
@@ -349,8 +550,6 @@ function onNotification(method, p) {
   }
 }
 
-// Clicking through sessions quickly keeps one request in flight and then asks
-// for wherever the user ended up; events that beat the reply wait for it.
 let want = null, flight = null, early = [];
 
 function attach(id) {
@@ -379,6 +578,7 @@ async function pump() {
     want = null;
     state.info = res.info;
     state.items = itemsFromMessages(res.messages);
+    state.first = Math.max(0, state.items.length - VIEW_FIRST);
     state.work = -1;
     for (let i = state.items.length - 1; i >= 0; i--) {
       if (state.items[i].kind === "work") { state.work = i; break; }
@@ -388,8 +588,6 @@ async function pump() {
     state.meterAt = Date.now();
     for (const e of early.splice(0)) if (e.type !== "resync") applyEvent(e);
     draw();
-    chat.classList.remove("enter");
-    requestAnimationFrame(() => chat.classList.add("enter"));
     renderSessions();
     scrollToEnd();
   }
@@ -398,7 +596,7 @@ async function pump() {
 function newSession() {
   want = null;
   if (state.sid) rpc.call("session.detach").catch(() => {});
-  Object.assign(state, { sid: "", info: null, items: [], work: -1, running: false, meter: null });
+  Object.assign(state, { sid: "", info: null, items: [], first: 0, work: -1, running: false, meter: null });
   draw();
   renderSessions();
   input.focus();
@@ -437,7 +635,7 @@ async function submit(text) {
       }
     }
     await rpc.call("session.send", { id: state.sid, text, files: files.map((f) => f.path) });
-    for (const f of files) if (f.url) URL.revokeObjectURL(f.url);
+    for (const f of files) if (f.url && f.url.startsWith("blob:")) URL.revokeObjectURL(f.url);
   } catch (e) {
     attached.unshift(...files);
     renderFiles();
@@ -455,170 +653,465 @@ function interrupt() {
   if (state.running && state.sid) rpc.call("session.interrupt", { id: state.sid }).catch((e) => notify(e.message, true));
 }
 
-// ---- chat -------------------------------------------------------------------
+// ---- Markdown, Rich Multi-Language Syntax Highlighting & Fast Images --------
 
 const md = window.markdownit({ linkify: true, breaks: true });
 const okLink = md.validateLink;
 md.validateLink = (url) => /^file:\/\//i.test(url) || okLink(url);
-const mdClasses = {
-  paragraph_open: "mb-2 last:mb-0",
-  bullet_list_open: "mb-2 list-disc pl-5",
-  ordered_list_open: "mb-2 list-decimal pl-5",
-  list_item_open: "mb-1",
-  link_open: "break-words [overflow-wrap:anywhere] underline underline-offset-2",
-  blockquote_open: "my-2 border-l-2 pl-3 text-muted-foreground",
-  th_open: "border border-border px-2 py-1 text-left font-medium",
-  td_open: "border border-border px-2 py-1",
-  table_open: "border border-border",
-};
-md.core.ruler.push("bb", (st) => {
-  for (const t of st.tokens) {
-    if (mdClasses[t.type]) t.attrJoin("class", mdClasses[t.type]);
-    for (const c of t.children || []) if (mdClasses[c.type]) c.attrJoin("class", mdClasses[c.type]);
+
+const KW_SET = new Set([
+  "func", "return", "var", "const", "let", "type", "struct", "interface", "package", "import", "from", "export",
+  "default", "if", "else", "elif", "fi", "for", "while", "do", "done", "range", "switch", "case", "esac", "break",
+  "continue", "defer", "go", "select", "chan", "map", "async", "await", "class", "extends", "implements", "new",
+  "try", "catch", "except", "finally", "throw", "raise", "def", "lambda", "with", "as", "yield", "in", "not",
+  "and", "or", "is", "fn", "pub", "use", "mod", "impl", "trait", "enum", "match", "mut", "where", "ref", "move",
+  "unsafe", "extern", "crate", "super", "self", "Self", "this", "static", "void", "sizeof", "typedef", "namespace",
+  "template", "typename", "virtual", "override", "private", "protected", "public", "readonly", "function", "typeof",
+  "instanceof", "delete", "local", "then", "end", "set", "unset", "sudo", "doas",
+]);
+
+const TYPE_SET = new Set([
+  "string", "int", "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64", "uintptr",
+  "float32", "float64", "bool", "byte", "rune", "error", "any", "i8", "i16", "i32", "i64", "i128", "isize",
+  "u8", "u16", "u32", "u64", "u128", "usize", "f32", "f64", "str", "char", "number", "boolean", "symbol",
+  "bigint", "never", "unknown", "object", "Promise", "Array", "Map", "Set", "Record", "Option", "Result", "Vec",
+  "Box", "String", "Error", "Context",
+]);
+
+const CONST_SET = new Set([
+  "true", "false", "nil", "null", "undefined", "None", "True", "False", "NaN", "Infinity", "iota",
+]);
+
+const HL_TOKEN_RE = new RegExp(
+  [
+    "(<!--[^]*?-->|\\/\\/[^\\n]*|\\/\\*[^]*?\\*\\/|#(?!include|define|ifdef|ifndef|endif|pragma|\\[)[^\\n]*)", // 1: comment
+    '("(?:\\\\.|[^"\\\\\\n])*"\\s*:)',                                                                          // 2: JSON/obj key
+    '("(?:\\\\.|[^"\\\\\\n])*"|\'(?:\\\\.|[^\'\\\\\\n])*\'|`(?:\\\\.|[^`\\\\])*`)',                             // 3: string
+    "(\\$\\{?[A-Za-z_][A-Za-z0-9_]*\\}?|\\$[0-9@#?*!$-])",                                                      // 4: shell/env var
+    "((?:^|\\s)--?[A-Za-z][A-Za-z0-9_-]*)",                                                                     // 5: CLI flag
+    "(<\\/?[A-Za-z][A-Za-z0-9:._-]*)",                                                                          // 6: HTML/JSX tag
+    "(@[A-Za-z_][A-Za-z0-9_.]*)",                                                                               // 7: decorator
+    "\\b(0x[0-9a-fA-F_]+|0b[01_]+|0o[0-7_]+|\\d+(?:\\.\\d+)?(?:e[+-]?\\d+)?)\\b",                               // 8: number
+    "\\b([A-Za-z_][A-Za-z0-9_]*)\\b(\\s*\\()?",                                                                 // 9: ident, 10: call
+  ].join("|"),
+  "gm"
+);
+const hlCache = new Map();
+const HL_CACHE_MAX = 512;
+const HL_SIZE_CAP = 36000;
+
+function highlightCode(raw, lang) {
+  const esc = md.utils.escapeHtml;
+  const code = raw.replace(/\n$/, "");
+  if (code.length > HL_SIZE_CAP) return esc(code);
+  const l = (lang || "").toLowerCase();
+  const cacheKey = code.length <= 16384 ? l + "\0" + code : "";
+  if (cacheKey) {
+    const hit = hlCache.get(cacheKey);
+    if (hit !== undefined) return hit;
   }
-});
-// A picture on this computer is fetched from afkd and shown; one on the web
-// stays a link, so reading an answer never calls out to anybody.
+
+  if (l === "diff" || l === "patch") {
+    const res = code.split("\n").map((line) => {
+      if (line.startsWith("+") && !line.startsWith("+++")) return '<span class="sh-add">' + esc(line) + "</span>";
+      if (line.startsWith("-") && !line.startsWith("---")) return '<span class="sh-del">' + esc(line) + "</span>";
+      if (line.startsWith("@@")) return '<span class="sh-fn">' + esc(line) + "</span>";
+      return esc(line);
+    }).join("\n");
+    if (cacheKey) {
+      if (hlCache.size >= HL_CACHE_MAX) hlCache.delete(hlCache.keys().next().value);
+      hlCache.set(cacheKey, res);
+    }
+    return res;
+  }
+
+  const tokenRe = HL_TOKEN_RE;
+  tokenRe.lastIndex = 0;
+  let out = "", last = 0, m;
+  while ((m = tokenRe.exec(code)) !== null) {
+    if (m.index > last) out += esc(code.slice(last, m.index));
+    if (m[1]) {
+      out += '<span class="sh-cmt">' + esc(m[1]) + "</span>";
+    } else if (m[2]) {
+      const colonIdx = m[2].lastIndexOf(":");
+      out += '<span class="sh-prop">' + esc(m[2].slice(0, colonIdx)) + "</span>" + esc(m[2].slice(colonIdx));
+    } else if (m[3]) {
+      out += '<span class="sh-str">' + esc(m[3]) + "</span>";
+    } else if (m[4]) {
+      out += '<span class="sh-prop">' + esc(m[4]) + "</span>";
+    } else if (m[5]) {
+      const lead = m[5][0] !== "-" ? m[5][0] : "";
+      const flag = lead ? m[5].slice(1) : m[5];
+      out += esc(lead) + '<span class="sh-num">' + esc(flag) + "</span>";
+    } else if (m[6]) {
+      out += '<span class="sh-kw">' + esc(m[6]) + "</span>";
+    } else if (m[7]) {
+      out += '<span class="sh-fn">' + esc(m[7]) + "</span>";
+    } else if (m[8]) {
+      out += '<span class="sh-num">' + esc(m[8]) + "</span>";
+    } else if (m[9]) {
+      const id = m[9], call = m[10] || "";
+      if (KW_SET.has(id)) out += '<span class="sh-kw">' + esc(id) + "</span>" + esc(call);
+      else if (CONST_SET.has(id)) out += '<span class="sh-num">' + esc(id) + "</span>" + esc(call);
+      else if (TYPE_SET.has(id) || (/^[A-Z][A-Za-z0-9_]*$/.test(id) && !/^[A-Z0-9_]+$/.test(id) && !call)) {
+        out += '<span class="sh-type">' + esc(id) + "</span>" + esc(call);
+      } else if (call) {
+        out += '<span class="sh-fn">' + esc(id) + "</span>" + esc(call);
+      } else {
+        out += esc(id);
+      }
+    }
+    last = tokenRe.lastIndex;
+  }
+  if (last < code.length) out += esc(code.slice(last));
+  if (cacheKey) {
+    if (hlCache.size >= HL_CACHE_MAX) hlCache.delete(hlCache.keys().next().value);
+    hlCache.set(cacheKey, out);
+  }
+  return out;
+}
+
+md.renderer.rules.table_open = () => '<div class="table-wrap"><table>';
+md.renderer.rules.table_close = () => "</table></div>";
+md.renderer.rules.code_inline = (t, i) => '<code class="inline-code">' + md.utils.escapeHtml(t[i].content) + "</code>";
+// The language label is drawn from data-lang and the two buttons draw their
+// icons themselves: a card is five elements however it is styled.
+function codeCard(label, highlighted) {
+  return (
+    '<div class="code-card" data-lang="' + label + '">' +
+      '<button type="button" class="code-tool-btn code-wrap-btn ib ib-wrap" aria-pressed="false" title="Toggle word wrap"></button>' +
+      '<button type="button" class="code-tool-btn code-copy-btn ib ib-copy" title="Copy code"></button>' +
+      '<pre class="code-pre bb-code-highlight"><code>' + highlighted + "</code></pre>" +
+    "</div>\n"
+  );
+}
+
+md.renderer.rules.fence = md.renderer.rules.code_block = (t, i) => {
+  const info = (t[i].info || "").trim().split(/\s+/)[0] || "";
+  const label = md.utils.escapeHtml(info);
+  const highlighted = highlightCode(t[i].content, info);
+  return codeCard(label, highlighted);
+};
+
 md.renderer.rules.image = (t, i, o, env, self) => {
   const src = t[i].attrGet("src") || "", alt = self.renderInlineAsText(t[i].children || [], o, env);
   const esc = md.utils.escapeHtml;
-  if (/^https?:/i.test(src)) return '<a href="' + esc(src) + '" class="' + mdClasses.link_open + '">' + esc(alt || src) + "</a>";
+  if (/^https?:/i.test(src)) return '<a href="' + esc(src) + '">' + esc(alt || src) + "</a>";
   let path = src;
   try { path = decodeURIComponent(src); } catch {}
   return '<span class="pic" data-path="' + esc(path) + '" data-alt="' + esc(alt) + '"></span>';
 };
 
-const pictures = new Map(); // session and path -> { url } | { failed } | { wait }
+// Convert base64 payload once into a native Blob URL so WebKit caches decoded
+// textures directly instead of re-parsing megabytes of base64 data: attributes.
+function b64ToUrl(b64, mime) {
+  try {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return URL.createObjectURL(new Blob([bytes], { type: mime || "image/png" }));
+  } catch {
+    return "data:" + mime + ";base64," + b64;
+  }
+}
+
+const pictures = new Map(); // key -> { url, w, h, failed, wait }
+
 function hydrate(body) {
   for (const box of body.querySelectorAll(".pic")) {
     const sid = state.sid, key = sid + "\n" + box.dataset.path;
+    if (box.dataset.hydrated === key && box.querySelector("img")) continue;
+    box.dataset.hydrated = key;
+
     let p = pictures.get(key);
     if (!p) {
       p = {};
       p.wait = rpc.call("session.image", { id: sid, path: box.dataset.path })
-        .then((r) => { p.url = "data:" + r.mime + ";base64," + r.data; }, () => { p.failed = true; });
+        .then((r) => { p.url = b64ToUrl(r.data, r.mime); }, () => { p.failed = true; });
       pictures.set(key, p);
     }
-    const show = (fresh) => {
+    const mount = () => {
       if (p.failed) {
         box.className = "pic-missing";
         box.textContent = box.dataset.alt || box.dataset.path;
         return;
       }
-      const img = el("img", fresh ? "fresh" : "");
-      img.alt = box.dataset.alt;
+      const img = el("img");
+      img.decoding = "async";
+      img.alt = box.dataset.alt || "";
+      if (p.w && p.h) {
+        img.width = p.w;
+        img.height = p.h;
+      }
       img.onload = () => {
+        if (img.naturalWidth && img.naturalHeight) {
+          p.w = img.width = img.naturalWidth;
+          p.h = img.height = img.naturalHeight;
+        }
         box.classList.remove("loading");
-        if (stick) scroller.scrollTop = scroller.scrollHeight;
+        if (stick) toEnd();
       };
-      img.onclick = () => lightbox(img);
+      img.onclick = (ev) => {
+        ev.stopPropagation();
+        lightbox(p.url, img.alt);
+      };
       img.src = p.url;
       box.replaceChildren(img);
     };
-    if (p.url || p.failed) show(false);
+    if (p.url || p.failed) mount();
     else {
       box.classList.add("loading");
-      p.wait.then(() => show(true));
+      p.wait.then(mount);
     }
   }
 }
+
 function retryPictures() {
   let again = false;
   for (const [k, p] of pictures) if (p.failed) again = pictures.delete(k) || again;
   if (again) for (const it of state.items) if (it.kind === "assistant" && it.text.includes("![")) it.dirty = true;
 }
 
-// the picture grows out of its place in the chat, and goes back into it
-let zoomed = null;
-function lightbox(from) {
-  if (zoomed) return;
+// Zero-race lightbox: never hides the chat image, never divides by zero,
+// pure CSS opacity/transform fade.
+let closeLightbox = null;
+function lightbox(src, alt) {
+  if (!src) return;
+  if (closeLightbox) closeLightbox(true);
   const back = el("div", "lightbox"), img = el("img");
-  img.src = from.src;
-  img.alt = from.alt;
+  img.decoding = "async";
+  img.src = src;
+  img.alt = alt || "";
   back.append(img);
   document.body.append(back);
-  const fly = (out) => {
-    const a = from.getBoundingClientRect(), b = img.getBoundingClientRect();
-    if (!a.width || !b.width || matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
-    const at = { transform: `translate(${a.left + a.width / 2 - b.left - b.width / 2}px, ${a.top + a.height / 2 - b.top - b.height / 2}px) scale(${a.width / b.width})` };
-    return img.animate(out ? [{}, at] : [at, {}], { duration: 320, easing: "cubic-bezier(.32,.72,0,1)", fill: out ? "forwards" : "none" });
-  };
-  const show = () => {
-    from.style.visibility = "hidden";
-    back.classList.add("on");
-    fly(false);
-  };
-  img.decode().then(show, show);
-  zoomed = () => {
-    zoomed = null;
+  requestAnimationFrame(() => back.classList.add("on"));
+
+  let closed = false;
+  closeLightbox = (instant) => {
+    if (closed) return;
+    closed = true;
+    closeLightbox = null;
     back.classList.remove("on");
-    const a = fly(true);
-    const done = () => {
-      from.style.visibility = "";
-      back.remove();
-    };
-    if (a) a.finished.then(done, done);
-    else done();
+    if (instant) back.remove();
+    else setTimeout(() => back.remove(), 160);
   };
-  back.onclick = zoomed;
+  back.onclick = () => closeLightbox(false);
 }
+
 document.addEventListener("keydown", (ev) => {
-  if (ev.key !== "Escape" || !zoomed) return;
+  if (ev.key !== "Escape" || !closeLightbox) return;
   ev.preventDefault();
   ev.stopPropagation();
-  zoomed();
+  closeLightbox(false);
 }, true);
 
-md.renderer.rules.code_inline = (t, i) => '<code class="rounded bg-muted/70 px-1.5 py-0.5 font-mono text-xs">' + md.utils.escapeHtml(t[i].content) + "</code>";
-md.renderer.rules.fence = md.renderer.rules.code_block = (t, i) =>
-  '<div class="my-2 overflow-hidden rounded-md border border-border bg-surface-recessed"><pre class="px-3 py-3 overflow-x-auto font-mono text-xs"><code>' + md.utils.escapeHtml(t[i].content) + "</code></pre></div>";
-
+// Delegated handlers for code block Copy & Wrap buttons
 const scroller = $("scroll"), chat = $("chat");
-let stick = true;
-scroller.addEventListener("scroll", () => {
-  stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60;
+chat.addEventListener("click", (ev) => {
+  const wrapBtn = ev.target.closest(".code-wrap-btn");
+  if (wrapBtn) {
+    const pre = wrapBtn.closest(".code-card")?.querySelector(".code-pre");
+    if (!pre) return;
+    const on = pre.classList.toggle("wrapped");
+    wrapBtn.setAttribute("aria-pressed", String(on));
+    return;
+  }
+  const copyBtn = ev.target.closest(".code-copy-btn");
+  if (copyBtn) {
+    const pre = copyBtn.closest(".code-card")?.querySelector(".code-pre");
+    if (!pre) return;
+    copyText(pre.textContent, copyBtn);
+    return;
+  }
+  const head = ev.target.closest(".step-head");
+  if (head && head.parentNode._toggle) head.parentNode._toggle();
 });
+chat.addEventListener("keydown", (ev) => {
+  if ((ev.key !== "Enter" && ev.key !== " ") || !ev.target.classList.contains("step-head")) return;
+  ev.preventDefault();
+  if (ev.target.parentNode._toggle) ev.target.parentNode._toggle();
+});
+
+// ---- Scrolling ---------------------------------------------------------------
+//
+// The engine scrolls: with no wheel listener in its way a scroll runs on
+// WebKit's scrolling thread and stays smooth while the page is busy with a
+// streaming answer. The page only decides whether the view follows the end.
+
+let stick = true, scrollRaf = 0, lastTop = 0, lastScrollAt = 0, letGoAt = 0, ownScroll = false;
+
+function toEnd() {
+  const top = scroller.scrollTop;
+  scroller.scrollTop = scroller.scrollHeight;
+  lastTop = scroller.scrollTop;
+  if (lastTop !== top) ownScroll = true; // its scroll event is not the reader's
+}
+
+function maxScrollOf(node) {
+  return Math.max(0, node.scrollHeight - node.clientHeight);
+}
+
+function syncScrollState() {
+  scrollRaf = 0;
+  const top = scroller.scrollTop;
+  const dist = scroller.scrollHeight - top - scroller.clientHeight;
+  // the end is reached by arriving there; any move up lets go of it. Right
+  // after the wheel let go the view is still within those few pixels.
+  // Coming down to within a few lines of it counts as arriving: an answer
+  // that is streaming keeps moving the end away.
+  if (dist < 4 || (top > lastTop + 1 && dist < 64)) stick = stick || performance.now() - letGoAt > 300;
+  else if (top < lastTop - 1) stick = false;
+  lastTop = top;
+  $("jump-wrap").hidden = stick || dist < 72 || (!state.sid && !state.items.length);
+  scheduleEarlier();
+}
+
+scroller.addEventListener("scroll", () => {
+  if (ownScroll) ownScroll = false;
+  else lastScrollAt = performance.now();
+  if (!scrollRaf) scrollRaf = requestAnimationFrame(syncScrollState);
+}, { passive: true });
+// a wheel turned up lets go at once, before the answer that is streaming in
+// pulls the view back down
+scroller.addEventListener("wheel", (ev) => {
+  if (ev.deltaY >= 0 || ev.ctrlKey) return;
+  stick = false;
+  letGoAt = performance.now();
+}, { passive: true });
+scroller.addEventListener("touchmove", () => { stick = false; }, { passive: true });
+
+$("jump").onclick = () => {
+  stick = true;
+  $("jump-wrap").hidden = true;
+  const end = maxScrollOf(scroller);
+  // a smooth scroll through a whole session would paint all of it on the way
+  const near = end - scroller.clientHeight * 1.5;
+  if (scroller.scrollTop < near) scroller.scrollTop = near;
+  scroller.scrollTo({ top: end, behavior: "smooth" });
+};
+
 function scrollToEnd() {
   stick = true;
-  requestAnimationFrame(() => { scroller.scrollTop = scroller.scrollHeight; });
+  $("jump-wrap").hidden = true;
+  requestAnimationFrame(toEnd);
 }
-new ResizeObserver(() => { if (stick) scroller.scrollTop = scroller.scrollHeight; }).observe(chat);
+
+function chatResized() {
+  if (stick) toEnd();
+  else if (!scrollRaf) scrollRaf = requestAnimationFrame(syncScrollState);
+}
+new ResizeObserver(chatResized).observe(chat);
+
+// keepView adds content above the reader and leaves the reader where they
+// were: the height that appeared is added to the scroll position.
+function keepView(change) {
+  const height = scroller.scrollHeight, top = scroller.scrollTop;
+  change();
+  const grown = scroller.scrollHeight - height;
+  if (stick) toEnd();
+  else if (grown) {
+    scroller.scrollTop = top + grown;
+    lastTop = scroller.scrollTop;
+  }
+}
+
+// A session opens with its last few messages and a turn with its last steps:
+// that is all the first screen needs. The rest is built here, a little at a
+// time while nothing scrolls, as long as less than three screens of it wait
+// above the reader.
+const VIEW_FIRST = 12, VIEW_MORE = 6, KIDS_FIRST = 60, KIDS_MORE = 80;
+let earlierTimer = 0;
+
+function scheduleEarlier(ms) {
+  if (!earlierTimer) earlierTimer = setTimeout(buildEarlier, ms === undefined ? 90 : ms);
+}
+
+// earlierSteps finds an open turn with steps still waiting, near the reader
+// but out of sight: rows must not appear in the middle of what is being read.
+function earlierSteps() {
+  const box = scroller.getBoundingClientRect(), reach = box.height * 3;
+  for (let i = state.items.length - 1; i >= state.first; i--) {
+    const it = state.items[i];
+    if (it.kind !== "work" || !it._from || !it.el || !it.el._more || !it.el._more.isConnected) continue;
+    if (!(it.open ?? state.expand)) continue;
+    const r = it.el._more.getBoundingClientRect();
+    if (r.bottom <= box.top && r.bottom > box.top - reach) return { it, above: true };
+    if (r.top >= box.bottom && r.top < box.bottom + reach) return { it, above: false };
+  }
+  return null;
+}
+
+function buildEarlier() {
+  earlierTimer = 0;
+  if (!state.items.length || $("main").classList.contains("home")) return;
+  const now = performance.now(), top = scroller.scrollTop;
+  // not under a moving scroll, unless its end is about to show
+  if (now - lastScrollAt < 140 && top > 200) return scheduleEarlier(140);
+  const found = earlierSteps();
+  if (found) {
+    const work = found.it;
+    const more = () => {
+      work._from = Math.max(0, work._from - KIDS_MORE);
+      fillWork(work.el, work, state.running && state.items[state.work] === work);
+    };
+    if (found.above) keepView(more);
+    else more();
+    return scheduleEarlier(30);
+  }
+  if (state.first > 0 && top < scroller.clientHeight * 3) {
+    keepView(() => {
+      state.first = Math.max(0, state.first - VIEW_MORE);
+      renderChat();
+    });
+    return scheduleEarlier(30);
+  }
+}
 
 function dur(s) {
-  s = Math.round(s);
+  s = Math.max(0, Math.round(s));
   return s < 60 ? s + "s" : Math.floor(s / 60) + "m " + String(s % 60).padStart(2, "0") + "s";
 }
 
-function copy(text) {
-  const done = native ? window.runtime.ClipboardSetText(text) : navigator.clipboard.writeText(text);
-  Promise.resolve(done).then(() => notify("Copied"), (e) => notify(e.message, true));
+function copyText(text, btn) {
+  const done = native && window.runtime?.ClipboardSetText
+    ? window.runtime.ClipboardSetText(text)
+    : navigator.clipboard.writeText(text);
+  Promise.resolve(done).then(() => {
+    if (btn) {
+      btn.classList.add("copied");
+      btn.classList.replace("ib-copy", "ib-check");
+      setTimeout(() => {
+        btn.classList.remove("copied");
+        btn.classList.replace("ib-check", "ib-copy");
+      }, 1300);
+    } else {
+      notify("Copied");
+    }
+  }, (e) => notify(e.message, true));
 }
 
-function actions(it, user) {
-  const box = el("div", "relative w-full h-5" + (user ? " pr-[13px]" : ""));
-  const row = el("div", "absolute top-0 flex w-max items-center gap-2 " + (user ? "right-[13px]" : "left-0 -ml-1"));
-  const hover = "opacity-0 transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100 [@media(hover:none)]:opacity-100";
-  const b = el("button", "inline-flex size-5 cursor-pointer items-center justify-center text-muted-foreground duration-150 hover:duration-0 hover:text-foreground " + hover);
+function actions(it, isUser) {
+  const row = el("div", "msg-actions " + (isUser ? "is-user" : "is-assistant"));
+  const b = iconButton("copy", "msg-act-btn");
+  b.title = "Copy message";
   b.setAttribute("aria-label", "Copy message");
-  b.append(icon("copy", "icon12"));
-  b.onclick = () => copy(it.text);
-  const t = el("time", "whitespace-nowrap text-xs text-subtle-foreground " + hover,
-    it.at ? new Date(it.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "");
-  row.append(...(user ? [t, b] : [b, t]));
-  box.append(row);
-  return box;
+  b.onclick = () => copyText(it.text, b);
+  const t = el("time", "msg-time",
+    it.at ? new Date(it.at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
+  row.append(...(isUser ? [t, b] : [b, t]));
+  return row;
 }
 
-// ---- attachments ------------------------------------------------------------
+// ---- Attachments, Paste & Drag-and-Drop -------------------------------------
 
-const attached = []; // what goes with the next message: { name, url, path }
+const attached = [];
 const uploading = () => attached.some((f) => !f.path);
-const pictureName = (name) => /\.(png|jpe?g|gif|webp|svg)$/i.test(name);
+const pictureName = (name) => /\.(png|jpe?g|gif|webp|svg|avif)$/i.test(name);
 const baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
 
 function fileChip(name) {
   const c = el("span", "file");
-  c.append(icon("file", "icon16"), el("span", "min-w-0 truncate", name));
+  c.append(icon("file", "icon16"), el("span", "menu-row-label", name));
   return c;
 }
 
@@ -646,6 +1139,7 @@ function renderFiles() {
     if (f.url) {
       c = el("span", "thumb");
       const img = el("img");
+      img.decoding = "async";
       img.src = f.url;
       img.alt = f.name;
       c.append(img);
@@ -666,7 +1160,7 @@ function drop(f) {
   const i = attached.indexOf(f);
   if (i < 0) return;
   attached.splice(i, 1);
-  if (f.url) URL.revokeObjectURL(f.url);
+  if (f.url && f.url.startsWith("blob:")) URL.revokeObjectURL(f.url);
   renderFiles();
 }
 
@@ -681,11 +1175,11 @@ function base64(blob) {
 
 async function upload(file) {
   const f = { name: file.name, path: null };
-  // previews are data: urls, the only kind the page's CSP lets an <img> load
-  if (/^image\//.test(file.type) && file.size < 32 << 20) f.url = "data:" + file.type + ";base64," + (await base64(file));
+  if (/^image\//.test(file.type) && file.size < 32 << 20) {
+    f.url = "data:" + file.type + ";base64," + (await base64(file));
+  }
   attached.push(f);
   renderFiles();
-  // in pieces: the websocket takes messages of a few megabytes
   const step = 2 << 20;
   try {
     let path = "";
@@ -703,120 +1197,498 @@ async function upload(file) {
 }
 
 $("input").addEventListener("paste", (ev) => {
-  const files = [...ev.clipboardData.files];
+  let files = [...(ev.clipboardData?.files || [])];
+  if (!files.length && ev.clipboardData?.items) {
+    files = [...ev.clipboardData.items].filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter(Boolean);
+  }
   if (!files.length) return;
   ev.preventDefault();
   for (const file of files) upload(file);
 });
+
+if (native && typeof window.go?.main?.App?.ClipboardPaste === "function") {
+  $("input").addEventListener("keydown", async (ev) => {
+    if (!(ev.ctrlKey && !ev.shiftKey && !ev.altKey && !ev.metaKey && ev.code === "KeyV")) return;
+    ev.preventDefault();
+    try {
+      const res = await window.go.main.App.ClipboardPaste();
+      if (!res || !res.kind) return;
+      if (res.kind === "files" && res.files) {
+        for (const f of res.files) {
+          const raw = atob(f.data);
+          const bytes = new Uint8Array(raw.length);
+          for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+          upload(new File([bytes], f.name, { type: f.type }));
+        }
+      } else if (res.kind === "text" && res.text) {
+        if (!document.execCommand("insertText", false, res.text)) {
+          const t = $("input"), a = t.selectionStart, b = t.selectionEnd;
+          t.setRangeText(res.text, a, b, "end");
+          t.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      }
+    } catch (e) {
+      notify("paste: " + e.message, true);
+    }
+  });
+}
+
+let dragDepth = 0;
+$("main").addEventListener("dragenter", (ev) => {
+  if (!ev.dataTransfer?.types?.includes("Files")) return;
+  ev.preventDefault();
+  dragDepth++;
+  $("composer").classList.add("drag-over");
+  $("drop-hint").hidden = false;
+});
+$("main").addEventListener("dragover", (ev) => {
+  if (!ev.dataTransfer?.types?.includes("Files")) return;
+  ev.preventDefault();
+});
+$("main").addEventListener("dragleave", () => {
+  if (dragDepth > 0 && --dragDepth === 0) {
+    $("composer").classList.remove("drag-over");
+    $("drop-hint").hidden = true;
+  }
+});
+$("main").addEventListener("drop", (ev) => {
+  dragDepth = 0;
+  $("composer").classList.remove("drag-over");
+  $("drop-hint").hidden = true;
+  const files = [...(ev.dataTransfer?.files || [])];
+  if (!files.length) return;
+  ev.preventDefault();
+  for (const file of files) upload(file);
+});
+
 $("attach").onclick = () => $("picker").click();
 $("picker").onchange = () => {
   for (const file of $("picker").files) upload(file);
   $("picker").value = "";
 };
 
+// ---- Chat & Work Timeline Rendering -----------------------------------------
+
 function buildItem(it) {
   if (it.kind === "user") {
-    const e = el("div", "user group/message flex w-full flex-col items-end");
+    const e = el("div", "user");
     if (it.files && it.files.length) e.append(sentFiles(it.files));
-    if (it.text) e.append(el("div", "max-w-[70%] rounded-xl border border-border-seam bg-surface-recessed px-4 py-2.5 text-sm leading-relaxed text-foreground break-words whitespace-pre-wrap [overflow-wrap:anywhere]", it.text));
+    if (it.text) {
+      const wrap = el("div", "user-bubble-wrap");
+      const long = it.text.length > 720 || it.text.split("\n").length > 14;
+      const bubble = el("div", "user-bubble" + (long ? " clamped" : ""), it.text);
+      wrap.append(bubble);
+      if (long) {
+        const more = el("button", "overflow-toggle", "Show more");
+        more.type = "button";
+        more.onclick = () => {
+          const clamped = bubble.classList.toggle("clamped");
+          more.textContent = clamped ? "Show more" : "Show less";
+        };
+        wrap.append(more);
+      }
+      e.append(wrap);
+    }
     e.append(actions(it, true));
     return e;
   }
   if (it.kind === "assistant") {
-    const e = el("div", "assistant group/message w-full text-sm font-normal leading-relaxed px-2");
-    const body = el("div", "md max-w-none break-words text-sm leading-relaxed text-foreground");
-    body.innerHTML = md.render(it.text); // markdown-it escapes raw HTML
+    const e = el("div", "assistant");
+    const body = el("div", "md");
+    body.innerHTML = md.render(it.text);
     hydrate(body);
+    e._body = body;
     e.append(body, actions(it, false));
     return e;
   }
-  if (it.kind !== "work") return el("div", it.kind + " px-2 text-sm leading-5 whitespace-pre-wrap break-words " + (it.kind === "error" ? "text-destructive" : "text-subtle-foreground"), it.text);
-  const e = el("div", "work rounded-md text-muted-foreground w-full");
-  const head = el("button", "items-center gap-1 overflow-hidden text-left text-sm text-subtle-foreground transition-colors hover:text-muted-foreground group/toggle cursor-pointer px-2 flex w-full max-w-full justify-start py-0 leading-5");
-  head.append(el("span", "label min-w-0 truncate"), icon("chevright", chev));
+  if (it.kind !== "work") {
+    return el("div", it.kind === "error" ? "error-row" : "notice-row", it.text);
+  }
+  const e = el("div", "work");
+  const head = el("button", "work-head ia-chevright");
+  head.type = "button";
+  const wTitle = el("span", "work-title");
+  const wMeta = el("span", "work-meta");
+  head.append(wTitle, wMeta);
   head.onclick = () => {
     it.open = !(it.open ?? state.expand);
+    it.dirty = true;
     draw();
   };
-  const f = fold();
-  f.firstChild.firstChild.className += " kids relative my-1 pl-3 pr-2 flex min-w-0 flex-col gap-2";
+  const f = el("div", "fold");
+  const kidsBox = el("div", "kids");
+  f.append(kidsBox);
+  e._workTitle = wTitle;
+  e._workMeta = wMeta;
+  e._kids = kidsBox;
   e.append(head, f);
   return e;
 }
 
-const chev = "icon12 pointer-events-none shrink-0 text-subtle-foreground/60 chev";
-function fold() {
-  const f = el("div", "fold grid transition-[grid-template-rows,opacity] duration-200 ease-out"), o = el("div", "overflow-hidden min-h-0");
-  o.append(el("div"));
-  f.append(o);
-  return f;
+// streamText shows text that keeps growing. Finished lines stay as they are
+// and only the last, unfinished one is laid out again.
+function streamText(box, text) {
+  let st = box._stream;
+  if (!st || st.off > text.length) {
+    box.textContent = "";
+    st = box._stream = { off: 0, last: null };
+  }
+  const nl = text.lastIndexOf("\n");
+  if (nl >= st.off) {
+    const done = text.slice(st.off, nl);
+    if (st.last) st.last.textContent = done;
+    else box.append(el("div", "", done));
+    st.last = null;
+    st.off = nl + 1;
+  }
+  const rest = text.slice(st.off);
+  if (!rest) return;
+  if (!st.last) box.append(st.last = el("div", "", rest));
+  else if (st.last.firstChild) st.last.firstChild.data = rest;
+  else st.last.textContent = rest;
 }
 
-function workRow(k, ic, verb, rest, body) {
-  const e = el("div", "rounded-md text-muted-foreground w-full kid");
-  const head = el("button", "items-center gap-1 overflow-hidden text-left text-sm text-muted-foreground transition-colors duration-150 hover:duration-0 hover:text-foreground group/toggle cursor-pointer px-2 flex w-full max-w-full justify-start py-0 leading-5");
-  const line = el("span", "inline-flex min-w-0 items-center gap-1.5 kid-line");
-  line.append(icon(ic, "icon14 shrink-0"));
-  line.append(el("span", "shrink-0 whitespace-pre" + (k.kind === "bash" && k.out === null ? " shimmer" : ""), verb));
-  line.append(el("span", "min-w-0 truncate whitespace-pre font-medium text-foreground opacity-70", rest));
-  head.append(line, icon("chevright", chev));
-  const f = fold();
-  f.firstChild.firstChild.append(body);
-  e.append(head, f);
-  e.classList.toggle("open", !!k.open);
-  head.onclick = () => {
+// One step of a turn: a row, and under it what the step said or printed,
+// built when the row is first opened.
+function buildKid(k) {
+  if (k.kind === "narr") {
+    const e = el("div", "narr md");
+    e._sync = (cur) => {
+      if (e._txt === cur.text) return;
+      e._txt = cur.text;
+      e.innerHTML = md.render(cur.text);
+      hydrate(e);
+    };
+    e._sync(k);
+    return e;
+  }
+
+  const e = el("div", "kid");
+  const head = el("div", "step-head ia-chevright");
+  head.setAttribute("role", "button");
+  head.tabIndex = 0;
+  const verb = el("span", "step-verb");
+  const rest = el("span", "step-rest" + (k.kind === "bash" ? " is-cmd" : ""));
+  head.append(icon(k.kind === "think" ? "brain" : "terminal", "icon14 step-ic"), verb, rest);
+  e.append(head);
+  let f = null, exitEl = null;
+
+  const renderBody = () => {
+    if (!f) e.append(f = el("div", "fold"));
+    if (k.kind === "think") {
+      let box = f.firstChild;
+      if (!box) f.append(box = el("div", "think-box md"));
+      if (k.streaming) {
+        box.classList.add("streaming");
+        streamText(box, k.text);
+      } else if (box._txt !== k.text) {
+        box._txt = k.text;
+        box._stream = null;
+        box.classList.remove("streaming");
+        box.innerHTML = md.render(k.text);
+      }
+      return;
+    }
+    const running = k.out === null && k.raw === undefined;
+    const outText = running ? null : ensureParsedOut(k);
+    const sig = (running ? "r" : "d") + k.exit + ":" + (outText ? outText.length : 0) + ":" + !!k._fullOut;
+    if (f._sig === sig) return;
+    f._sig = sig;
+    const card = el("div", "term-card");
+    const th = el("div", "term-head");
+    const cmd = el("div", "term-cmd bb-code-highlight");
+    cmd.innerHTML = highlightCode(k.text, "bash");
+    const tools = el("div", "term-tools");
+    if (!running && k.exit !== null) {
+      tools.append(el("span", "term-exit" + (k.exit !== 0 ? " bad" : ""), "exit " + k.exit));
+    }
+    const cp = iconButton("copy", "code-tool-btn");
+    cp.title = "Copy command";
+    cp.onclick = () => copyText(k.text, cp);
+    tools.append(cp);
+    th.append(cmd, tools);
+    card.append(th);
+    if (outText) {
+      const CAP = 24000;
+      if (outText.length > CAP && !k._fullOut) {
+        const outEl = el("div", "term-out", outText.slice(0, CAP / 2) + "\n…\n" + outText.slice(-CAP / 2));
+        const more = el("button", "term-more-btn", "Show full output (" + Math.max(1, Math.round(outText.length / 1024)) + " KB)");
+        more.type = "button";
+        more.onclick = () => {
+          k._fullOut = true;
+          outEl.textContent = outText;
+          more.remove();
+        };
+        card.append(outEl, more);
+      } else {
+        card.append(el("div", "term-out", outText));
+      }
+    } else if (running) {
+      card.append(el("div", "term-out pulse", "Running…"));
+    }
+    f.replaceChildren(card);
+  };
+
+  e._sync = (cur) => {
+    let bad = false;
+    if (cur.kind === "think") {
+      setText(verb, "Thought");
+      verb.classList.toggle("pulse", !!cur.streaming);
+      setText(rest, firstLine(cur.text) || "Reasoning");
+    } else {
+      const running = cur.out === null && cur.raw === undefined;
+      setText(verb, running ? "Running" : "Ran");
+      verb.classList.toggle("pulse", running);
+      if (cur._cmdOneLine === undefined) cur._cmdOneLine = oneLine(cur.text);
+      setText(rest, cur._cmdOneLine);
+      bad = !running && cur.exit !== null && cur.exit !== 0;
+    }
+    if (bad) {
+      if (!exitEl) head.insertBefore(exitEl = el("span", "step-exit-bad"), rest);
+      setText(exitEl, "exit " + cur.exit);
+    }
+    if (exitEl) exitEl.hidden = !bad;
+    e.classList.toggle("open", !!cur.open);
+    if (cur.open) renderBody();
+  };
+
+  e._toggle = () => {
     k.open = !k.open;
     e.classList.toggle("open", k.open);
+    if (k.open) renderBody();
   };
+
+  e._sync(k);
   return e;
 }
 
-function fillWork(e, it, live) {
-  const label = e.querySelector("button > .label");
-  label.textContent = live ? "Working" : "Worked for " + dur(it.secs);
-  label.classList.toggle("shimmer", live);
+function updateWorkSummary(e, it, live) {
+  const titleEl = e._workTitle, metaEl = e._workMeta;
   const open = it.open ?? state.expand;
-  e.classList.toggle("open", open);
-  if (it.dirty) delete e.dataset.filled;
-  if (!open || e.dataset.filled) return;
-  e.dataset.filled = "1";
-  const kids = e.querySelector(".kids");
-  kids.replaceChildren(...it.kids.map((k) => {
-    if (k.kind === "narr") {
-      const e = el("div", "narr md px-2 max-w-none break-words text-sm leading-relaxed text-foreground");
-      e.innerHTML = md.render(k.text);
-      hydrate(e);
-      return e;
+
+  if (live) {
+    const elapsed = it.start > 0 ? Math.max(0, (Date.now() - it.start) / 1000) : 0;
+    setText(titleEl, "Working");
+    titleEl.classList.add("pulse");
+    let preview = elapsed >= 1 ? dur(elapsed) : "";
+    if (!open && it.kids.length) {
+      const active = it.kids[it.kids.length - 1];
+      if (active.kind === "bash") {
+        if (active._cmdOneLine === undefined) active._cmdOneLine = oneLine(active.text);
+        if (active._cmdOneLine) preview = (preview ? preview + "  " : "") + active._cmdOneLine;
+      }
     }
-    if (k.kind === "think") return workRow(k, "brain", "Thought", k.text.trim().split("\n")[0], el("div", "think text-sm leading-relaxed text-muted-foreground whitespace-pre-wrap break-words", k.text));
-    const body = el("div", "mt-1 mx-2 rounded-md border border-border bg-surface-recessed px-3 py-2 font-mono text-xs whitespace-pre-wrap break-words");
-    body.append(el("div", "cmd text-foreground", k.text));
-    if (k.out) body.append(el("div", "out mt-2", k.out));
-    return workRow(k, "terminal", k.out === null ? "Running" : "Ran", k.text.replace(/\s+/g, " "), body);
-  }));
+    setText(metaEl, preview);
+  } else {
+    setText(titleEl, "Worked for " + dur(it.secs));
+    titleEl.classList.remove("pulse");
+    setText(metaEl, "");
+  }
 }
 
+function kidSig(k) {
+  const out = k.outLen !== undefined ? k.outLen : (k.raw !== undefined ? k.raw.length : (k.out === null ? -1 : (k.out ? k.out.length : 0)));
+  return k.kind + ":" + (k.text ? k.text.length : 0) + ":" + out + ":" + k.exit + ":" + !!k.streaming;
+}
+
+// fillWork shows the steps of a turn from it._from on. A turn can have
+// hundreds; the earlier ones wait behind one row until buildEarlier or a
+// click brings them.
+function fillWork(e, it, live) {
+  const open = it.open ?? state.expand;
+  const shouldHide = !live && it.kids.length === 0;
+  if (e.hidden !== shouldHide) e.hidden = shouldHide;
+  if (shouldHide) return;
+  updateWorkSummary(e, it, live);
+  e.classList.toggle("open", open);
+  // a turn opens on its last steps, every time
+  if (open && !it._wasOpen) it._from = Math.max(0, it.kids.length - KIDS_FIRST);
+  it._wasLive = live;
+  it._wasOpen = open;
+  if (!open) return;
+
+  const kids = e._kids, cur = kids.children, from = it._from;
+  let lead = 0;
+  if (from > 0) {
+    if (!e._more) {
+      e._more = el("button", "kids-more");
+      e._more.type = "button";
+      e._more.onclick = () => {
+        it._from = Math.max(0, it._from - KIDS_MORE);
+        fillWork(e, it, state.running && state.items[state.work] === it);
+      };
+    }
+    setText(e._more, from + (from === 1 ? " earlier step" : " earlier steps"));
+    if (cur[0] !== e._more) kids.insertBefore(e._more, cur[0] || null);
+    lead = 1;
+  } else if (e._more && e._more.parentNode) {
+    e._more.remove();
+  }
+  for (let i = from; i < it.kids.length; i++) {
+    const k = it.kids[i], sig = kidSig(k);
+    if (!k._el) {
+      k._el = buildKid(k);
+      k._sig = sig;
+    } else if (k._sig !== sig) {
+      k._sig = sig;
+      k._el._sync(k);
+    }
+    const at = lead + i - from;
+    if (cur[at] !== k._el) kids.insertBefore(k._el, cur[at] || null);
+  }
+  const want = lead + it.kids.length - from;
+  while (cur.length > want) cur[cur.length - 1].remove();
+}
+
+// ---- A Streaming Answer --------------------------------------------------------
+//
+// An answer arrives a few words at a time. Rendering all of its Markdown for
+// every piece costs more with every piece; here only the last block is
+// rendered again. Blocks before it are finished: a paragraph, a list or a
+// code block that something has followed does not change any more.
+
+function lineStart(text, line) {
+  let pos = 0;
+  for (let n = 0; n < line; n++) {
+    pos = text.indexOf("\n", pos) + 1;
+    if (!pos) return -1;
+  }
+  return pos;
+}
+
+// A code block that is still open grows by lines: finished lines are
+// highlighted once and stay, the unfinished one is plain text.
+function streamFence(body, st, token, start) {
+  let fc = st.fence;
+  const code = token.content;
+  if (!fc || fc.start !== start || fc.card !== body.lastChild || !code.startsWith(fc.text)) {
+    while (body.childNodes.length > st.nodes) body.lastChild.remove();
+    const info = (token.info || "").trim().split(/\s+/)[0] || "";
+    const tpl = document.createElement("template");
+    tpl.innerHTML = codeCard(md.utils.escapeHtml(info), "");
+    const card = tpl.content.firstChild;
+    body.append(card);
+    // every batch of lines is a block of its own, so that a new one does not
+    // lay the earlier ones out again
+    fc = st.fence = { start, card, code: card.querySelector("code"), lang: info, text: "", tail: el("span", "code-lines") };
+    fc.code.append(fc.tail);
+  }
+  const nl = code.lastIndexOf("\n");
+  if (nl >= fc.text.length) {
+    const lines = el("span", "code-lines");
+    lines.innerHTML = highlightCode(code.slice(fc.text.length, nl), fc.lang) + "\n";
+    fc.code.insertBefore(lines, fc.tail);
+    fc.text = code.slice(0, nl + 1);
+  }
+  setText(fc.tail, code.slice(fc.text.length));
+}
+
+function renderStreaming(it, body) {
+  const text = it.text;
+  let st = body._st;
+  if (!st || st.off > text.length || text.includes("\r")) {
+    if (text.includes("\r")) {
+      body._st = null;
+      body.innerHTML = md.render(text);
+      return hydrate(body);
+    }
+    st = body._st = { off: 0, nodes: 0, fence: null };
+    body.textContent = "";
+  }
+  const tail = text.slice(st.off), env = {};
+  const tokens = md.parse(tail, env);
+  let last = -1;
+  for (let i = tokens.length - 1; i >= 0; i--) {
+    const t = tokens[i];
+    if (t.level === 0 && t.nesting !== -1 && t.map) { last = i; break; }
+  }
+  const cut = last > 0 ? lineStart(tail, tokens[last].map[0]) : 0;
+  const lt = last >= 0 ? tokens[last] : null;
+  // the last block is a code block that has not been closed yet
+  const open = lt && lt.type === "fence" && lt.content.includes("\n") && !/^\s*(`{3,}|~{3,})\s*$/.test(tail.slice(tail.trimEnd().lastIndexOf("\n") + 1));
+  if (cut > 0) {
+    while (body.childNodes.length > st.nodes) body.lastChild.remove();
+    body.insertAdjacentHTML("beforeend", md.renderer.render(tokens.slice(0, last), md.options, env));
+    st.nodes = body.childNodes.length;
+    st.off += cut;
+    st.fence = null;
+    if (open) streamFence(body, st, lt, st.off);
+    else body.insertAdjacentHTML("beforeend", md.renderer.render(tokens.slice(last), md.options, env));
+  } else if (open) {
+    streamFence(body, st, lt, st.off + (last > 0 ? 0 : lineStart(tail, lt.map[0])));
+  } else {
+    st.fence = null;
+    while (body.childNodes.length > st.nodes) body.lastChild.remove();
+    body.insertAdjacentHTML("beforeend", md.renderer.render(tokens, md.options, env));
+  }
+  if (text.includes("![")) hydrate(body);
+}
+
+const STREAM_EVERY = 32;
+let streamTimer = 0;
+
 function renderChat() {
+  const total = state.items.length;
+  if (state.first > total) state.first = 0;
+  const start = state.first;
   const kids = chat.children;
-  state.items.forEach((it, i) => {
+
+  for (let idx = start; idx < total; idx++) {
+    const it = state.items[idx];
+    const slot = idx - start;
     let e = it.el;
-    if (!e || (it.dirty && it.kind !== "work")) {
-      const old = e;
+    let created = false;
+    if (!e) {
       e = it.el = buildItem(it);
+      created = true;
+      it.dirty = false;
       if (it.fresh) {
         e.classList.add("arrive");
         it.fresh = false;
       }
-      if (old && old.parentNode === chat) old.replaceWith(e);
+    } else if (it.dirty && it.kind === "assistant") {
+      if (state.running && idx === total - 1) {
+        // Text reads the same at thirty updates a second as at every frame,
+        // and each update is a layout and a repaint: the frames in between
+        // are left to scrolling.
+        const now = performance.now(), wait = STREAM_EVERY - (now - (it._at || 0));
+        if (wait > 1) {
+          if (!streamTimer) streamTimer = setTimeout(() => { streamTimer = 0; draw(); }, wait);
+        } else {
+          it._at = now;
+          renderStreaming(it, e._body);
+          it.dirty = false;
+        }
+      } else {
+        e._body._st = null;
+        e._body.innerHTML = md.render(it.text);
+        hydrate(e._body);
+        it.dirty = false;
+      }
+    } else if (it.dirty && it.kind !== "work") {
+      const old = e;
+      e = it.el = buildItem(it);
+      if (old.parentNode === chat) old.replaceWith(e);
+      it.dirty = false;
     }
-    if (kids[i] !== e) chat.insertBefore(e, kids[i] || null);
-    if (it.kind === "work") fillWork(e, it, state.running && i === state.work);
-    it.dirty = false;
-  });
-  while (kids.length > state.items.length) chat.lastElementChild.remove();
+    if (kids[slot] !== e) chat.insertBefore(e, kids[slot] || null);
+    if (it.kind === "work") {
+      const live = state.running && idx === state.work;
+      const open = it.open ?? state.expand;
+      if (created || it.dirty || live || it._wasLive !== live || it._wasOpen !== open) {
+        fillWork(e, it, live);
+      }
+      it.dirty = false;
+    }
+  }
+  const want = total - start;
+  while (kids.length > want) chat.lastElementChild.remove();
 }
 
+// ---- Context Window Ring & Card ---------------------------------------------
+
 function tok(n) {
+  if (!n) return "0";
   if (n >= 1e6) return (n / 1e6).toFixed(1) + "M";
   if (n >= 1000) return Math.floor(n / 1000) + "k";
   return String(n);
@@ -826,35 +1698,73 @@ const pctOf = (m) => (m.window > 0 ? Math.floor((m.ctx * 100) / m.window) : 0);
 
 function renderMeter() {
   const ring = $("ring"), m = state.meter;
-  ring.hidden = !state.sid || !m;
-  if (ring.hidden) return;
-  const pct = pctOf(m), c = state.cfg.Context || {}, len = 2 * Math.PI * 6.5;
-  const colour = pct >= (c.StopPct || 95) ? "var(--afk-danger)" : pct >= (c.NudgePct || 80) ? "var(--afk-warn)" : "currentColor";
-  ring.setAttribute("aria-label", "Context window " + pct + "% used");
-  ring.innerHTML = '<svg viewBox="0 0 16 16" class="size-4 text-muted-foreground"><circle cx="8" cy="8" r="6.5" fill="none" stroke-width="3" class="stroke-border-hairline"/>' +
-    '<circle cx="8" cy="8" r="6.5" fill="none" stroke-width="3" stroke-linecap="round" transform="rotate(-90 8 8)" stroke="' + colour + '" stroke-dasharray="' + len + '" stroke-dashoffset="' + len * (1 - Math.min(pct, 100) / 100) + '"/></svg>';
+  const shouldHide = !state.sid || !m;
+  if (ring.hidden !== shouldHide) ring.hidden = shouldHide;
+  if (shouldHide) return;
+  const pct = pctOf(m), c = state.cfg.Context || {}, len = 2 * Math.PI * 6.3;
+  const bad = pct >= (c.StopPct || 95), warn = !bad && pct >= (c.NudgePct || 80);
+  const stroke = bad ? "var(--afk-danger)" : warn ? "var(--afk-warn)" : "currentColor";
+  const sig = pct + ":" + stroke;
+  if (ring._sig !== sig) {
+    ring._sig = sig;
+    ring.setAttribute("aria-label", "Context window " + pct + "% used");
+    if (!ring._arc) {
+      ring.innerHTML =
+        '<svg viewBox="0 0 16 16" class="ring-svg"><circle cx="8" cy="8" r="6.3" fill="none" stroke-width="2.6" class="ring-track"/>' +
+        '<circle cx="8" cy="8" r="6.3" fill="none" stroke-width="2.6" stroke-linecap="round" transform="rotate(-90 8 8)" stroke-dasharray="' + len + '"/></svg>';
+      ring._arc = ring.querySelectorAll("circle")[1];
+    }
+    ring._arc.setAttribute("stroke", stroke);
+    ring._arc.setAttribute("stroke-dashoffset", String(len * (1 - Math.min(pct, 100) / 100)));
+  }
   if (pop.kind === "meter") fillMeter();
 }
-setInterval(() => { if (state.running) renderMeter(); }, 1000);
+
+setInterval(() => {
+  if (!state.running || document.hidden) return;
+  renderMeter();
+  const w = state.items[state.work];
+  if (w && w.el) updateWorkSummary(w.el, w, true);
+}, 1000);
 
 function fillMeter() {
   const m = state.meter;
+  if (!m) return;
   let secs = m.secs || 0;
   if (state.running) secs += (Date.now() - state.meterAt) / 1000;
-  const g = el("div", "meter p-3 text-xs");
+  const pct = pctOf(m), left = Math.max(0, 100 - pct);
+  const c = state.cfg.Context || {};
+  const tone = pct >= (c.StopPct || 95) ? " bad" : pct >= (c.NudgePct || 80) ? " warn" : "";
+
+  const box = el("div", "ctx-card");
+  const top = el("div", "ctx-top");
+  top.append(el("span", "ctx-title", "Context window"), el("span", "ctx-pct" + tone, pct + "% used"));
+
+  const bar = el("div", "ctx-bar");
+  const fill = el("div", "ctx-bar-fill" + tone);
+  fill.style.width = Math.max(2, Math.min(100, pct)) + "%";
+  bar.append(fill);
+
+  const sub = el("div", "ctx-sub");
+  sub.append(el("span", "", tok(m.ctx) + " / " + tok(m.window) + " tokens"), el("span", "", left + "% left"));
+
+  const grid = el("div", "ctx-grid");
   for (const [k, v] of [
-    ["context", pctOf(m) + "%   " + tok(m.ctx) + "/" + tok(m.window)],
-    ["turn", String(m.turn)],
-    ["cache", m.cache_pct + "%"],
-    ["in", tok(m.in)],
-    ["out", tok(m.out)],
-    ["cost", "$" + (m.cost || 0).toFixed(2)],
-    ["time", (secs / 60).toFixed(1) + "m"],
-  ]) g.append(el("span", "text-muted-foreground", k), el("span", "tabular-nums", v));
-  pop.box.replaceChildren(g);
+    ["Turn", String(m.turn || 0)],
+    ["Cache", (m.cache_pct || 0) + "%"],
+    ["In / Out", tok(m.in) + " / " + tok(m.out)],
+    ["Cost", "$" + (m.cost || 0).toFixed(2)],
+    ["Time", (secs / 60).toFixed(1) + "m"],
+  ]) {
+    grid.append(el("span", "ctx-k", k), el("span", "ctx-v", v));
+  }
+  box.append(top, bar, sub, grid);
+  pop.box.replaceChildren(box);
 }
 
-let frame = 0;
+// ---- Topbar & Composer Controls ---------------------------------------------
+
+let frame = 0, lastDocTitle = "";
 function draw() {
   if (frame) return;
   frame = requestAnimationFrame(() => {
@@ -862,43 +1772,72 @@ function draw() {
     renderChat();
     renderMeter();
     renderControls();
-    $("main").classList.toggle("home", !state.sid && !state.items.length);
-    $("actions").hidden = !state.sid;
-    $("title").textContent = (state.info && state.info.name) || "";
-    document.title = (state.info && state.info.name) || "afk";
+    const isHome = !state.sid && !state.items.length;
+    $("main").classList.toggle("home", isHome);
+    if ($("actions").hidden !== !state.sid) $("actions").hidden = !state.sid;
+
+    if (!titleRenaming) {
+      const nextTitle = (state.info && (state.info.naming ? "naming" : state.info.name || "")) || "";
+      setText($("title"), nextTitle);
+      $("title").classList.toggle("pulse", !!(state.info && state.info.naming));
+    }
+    const nextDocTitle = (state.info && state.info.name) || "afk";
+    if (nextDocTitle !== lastDocTitle) {
+      lastDocTitle = nextDocTitle;
+      document.title = nextDocTitle;
+    }
+    if (!scrollRaf) scrollRaf = requestAnimationFrame(syncScrollState);
   });
 }
 
 async function loadNames() {
   try {
-    for (const p of (await rpc.call("catalog.models")) || []) for (const m of p.models) state.names[p.id + "/" + m.id] = m.name || m.id;
+    for (const p of (await rpc.call("catalog.models")) || []) {
+      for (const m of p.models) state.names[p.id + "/" + m.id] = m.name || m.id;
+    }
     draw();
   } catch {}
 }
 
-const levelName = (l) => ({ off: "Off", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra High", max: "Max" })[l] || l;
+const levelFullName = (l) => ({ off: "Off", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra High", max: "Max" })[l] || l;
 
 function renderControls() {
-  const chip = $("model"), key = modelKey(), cut = key.indexOf("/");
-  const parts = [];
-  if (cut > 0) {
-    parts.push(logo(key.slice(0, cut), "size-4 shrink-0"), el("span", "min-w-0 truncate", state.names[key] || key.slice(cut + 1)), el("span", "shrink-0 text-subtle-foreground", levelName(thinkingNow())));
-  } else parts.push(el("span", "min-w-0 truncate", "No model"));
-  parts.push(icon("chevdown", "icon14 shrink-0 text-subtle-foreground/75"));
-  chip.replaceChildren(...parts);
+  const chip = $("model"), key = modelKey() || "", cut = key.indexOf("/");
+  const dispName = cut > 0 ? (state.names[key] || key.slice(cut + 1)) : "";
+  const effort = cut > 0 ? levelFullName(thinkingNow()) : "";
+  const chipSig = key + "\0" + dispName + "\0" + effort;
+  if (chip._sig !== chipSig) {
+    chip._sig = chipSig;
+    const parts = [];
+    if (cut > 0) {
+      parts.push(
+        logo(key.slice(0, cut), "size-4"),
+        el("span", "model-chip-name", dispName),
+        el("span", "model-chip-effort", effort)
+      );
+    } else {
+      parts.push(el("span", "model-chip-name", "No model"));
+    }
+    parts.push(icon("chevdown", "icon12"));
+    chip.replaceChildren(...parts);
+  }
+
   const send = $("send");
   const stop = state.running && !state.menu;
-  if (send.dataset.kind !== (stop ? "stop" : "send")) {
-    send.dataset.kind = stop ? "stop" : "send";
-    send.replaceChildren(icon(send.dataset.kind));
+  const kind = stop ? "stop" : "send";
+  if (send.dataset.kind !== kind) {
+    send.dataset.kind = kind;
+    send.replaceChildren(icon(kind));
+    send.classList.toggle("is-stop", stop);
+    send.setAttribute("aria-label", stop ? "Stop" : "Send");
   }
-  send.setAttribute("aria-label", stop ? "Stop" : "Send");
-  send.disabled = !stop && !state.menu && (uploading() || !input.value.trim() && !attached.length);
-  $("sendbox").classList.toggle("opacity-50", send.disabled);
-  input.placeholder = state.menu ? "" : state.sid ? "Ask for a follow-up..." : "Ask anything.";
+  const disabled = !stop && !state.menu && (uploading() || (!input.value.trim() && !attached.length));
+  if (send.disabled !== disabled) send.disabled = disabled;
+  const ph = state.menu ? "" : state.sid ? "Ask for a follow-up…" : "Ask anything.";
+  if (input.placeholder !== ph) input.placeholder = ph;
 }
 
-// ---- popover ----------------------------------------------------------------
+// ---- Floating Popover Manager -----------------------------------------------
 
 const pop = {
   box: $("pop"),
@@ -908,55 +1847,56 @@ const pop = {
   open(kind, anchor, cls, place) {
     this.close();
     Object.assign(this, { kind, anchor, point: null });
-    this.box.className = "fixed z-50 rounded-md border border-border bg-popover text-popover-foreground shadow-md outline-none overflow-hidden " + cls;
+    this.box.className = "pop-box " + cls;
     this.box.replaceChildren();
     this.box.hidden = false;
-    anchor.dataset.state = "open";
+    if (anchor) anchor.dataset.state = "open";
     this.place = place;
   },
   position() {
     if (!this.kind) return;
+    const b = this.box;
     if (this.point) {
-      const b = this.box;
-      b.style.left = Math.max(4, Math.min(this.point.x, innerWidth - b.offsetWidth - 4)) + "px";
-      b.style.top = Math.max(4, Math.min(this.point.y, innerHeight - b.offsetHeight - 4)) + "px";
+      b.style.left = Math.max(6, Math.min(this.point.x, innerWidth - b.offsetWidth - 6)) + "px";
+      b.style.top = Math.max(6, Math.min(this.point.y, innerHeight - b.offsetHeight - 6)) + "px";
       return;
     }
-    const r = this.anchor.getBoundingClientRect(), b = this.box;
+    const r = this.anchor.getBoundingClientRect();
     let x = r.left, y;
-    if (this.place === "above") y = r.top - b.offsetHeight - 4;
-    else if (this.place === "above-end") { x = r.right - b.offsetWidth; y = r.top - b.offsetHeight - 4; }
+    if (this.place === "above") y = r.top - b.offsetHeight - 6;
+    else if (this.place === "above-end") { x = r.right - b.offsetWidth; y = r.top - b.offsetHeight - 6; }
+    else if (this.place === "below-end") { x = r.right - b.offsetWidth; y = r.bottom + 6; }
     else if (this.place === "right") { x = r.right + 6; y = r.bottom - b.offsetHeight; }
-    else if (this.place === "middle") { x = (innerWidth - b.offsetWidth) / 2; y = (innerHeight - b.offsetHeight) / 2; }
-    else y = r.bottom + 4;
-    b.style.left = Math.max(4, Math.min(x, innerWidth - b.offsetWidth - 4)) + "px";
-    b.style.top = Math.max(4 + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--afk-top")) || 0), y) + "px";
+    else y = r.bottom + 6;
+    const topSafe = 6 + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--afk-top")) || 0);
+    b.style.left = Math.max(6, Math.min(x, innerWidth - b.offsetWidth - 6)) + "px";
+    b.style.top = Math.max(topSafe, Math.min(y, innerHeight - b.offsetHeight - 6)) + "px";
   },
   close() {
     if (!this.kind) return;
-    delete this.anchor.dataset.state;
+    if (this.anchor) delete this.anchor.dataset.state;
     const leave = this.leave;
-    Object.assign(this, { kind: "", anchor: null, leave: null });
+    Object.assign(this, { kind: "", anchor: null, leave: null, point: null });
     this.box.hidden = true;
     if (leave) leave();
   },
 };
+
 document.addEventListener("pointerdown", (ev) => {
-  if (pop.kind && !pop.box.contains(ev.target) && !pop.anchor.contains(ev.target)) pop.close();
+  if (pop.kind && !pop.box.contains(ev.target) && (!pop.anchor || !pop.anchor.contains(ev.target))) pop.close();
 });
 addEventListener("resize", () => pop.position());
 
-const rowClass = "relative flex w-full cursor-default select-none items-center gap-2 rounded-sm px-2 text-xs outline-none hover:bg-state-hover hover:text-foreground transition-none py-[0.3125rem] text-left";
 function menuRow(ic, label, fn) {
-  const b = el("button", rowClass);
+  const b = el("button", "menu-row");
   b.type = "button";
-  if (ic) b.append(icon(ic, "icon14 shrink-0"));
-  b.append(el("span", "min-w-0 truncate flex-1", label));
+  if (ic) b.append(icon(ic, "icon14"));
+  b.append(el("span", "menu-row-label", label));
   b.onclick = fn;
   return b;
 }
 
-// ---- model picker -----------------------------------------------------------
+// ---- Slim Compact Model Picker ----------------------------------------------
 
 async function openPicker() {
   if (pop.kind === "model") return pop.close();
@@ -968,17 +1908,19 @@ async function openPicker() {
   }
   if (!ps.length) return notify("No models: /login first", true);
   for (const p of ps) for (const m of p.models) if (m.reasoning) state.efforts[p.id + "/" + m.id] = m.efforts;
+
   const key = modelKey();
   let tab = ps.find((p) => key.startsWith(p.id + "/")) || ps[0], cur = -1, shown = [];
-  pop.open("model", $("model"), "flex flex-col w-max min-w-64 max-w-80", "above");
-  const tabs = el("div", "flex shrink-0 items-center gap-0.5 border-b border-border bg-background px-2.5 pt-1 tabs");
-  const search = el("div", "shrink-0 border-b border-border px-1.5 py-1"), wrap = el("div", "relative");
-  const q = el("input", "flex w-full rounded-md py-1 h-7 border-0 bg-transparent pl-8 pr-2 text-xs text-foreground outline-none");
+  pop.open("model", $("model"), "picker-pop", "above");
+
+  const tabs = el("div", "picker-tabs");
+  const search = el("div", "picker-search");
+  const q = el("input", "picker-search-input");
   q.placeholder = "Search models";
-  wrap.append(icon("magnify", "icon16 search-icon text-muted-foreground"), q);
-  search.append(wrap);
-  const listbox = el("div", "min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-1 pt-0 max-h-64");
-  const think = el("div", "shrink-0 px-2 py-2.5 border-t border-border");
+  search.append(icon("magnify", "icon14"), q);
+
+  const listbox = el("div", "picker-list");
+  const think = el("div", "picker-think");
   pop.box.append(tabs, search, listbox, think);
 
   const pick = (it) => {
@@ -986,6 +1928,7 @@ async function openPicker() {
     renderThink();
     fillList();
   };
+
   function fillList() {
     const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
     shown = [];
@@ -994,26 +1937,35 @@ async function openPicker() {
         const id = p.id + "/" + m.id;
         const label = m.name || m.id;
         state.names[id] = label;
-        if (words.every((w) => (id + " " + label + " " + p.name).toLowerCase().includes(w))) shown.push({ id, label });
+        if (words.every((w) => (id + " " + label + " " + p.name).toLowerCase().includes(w))) {
+          shown.push({ id, label });
+        }
       }
     }
     if (cur >= shown.length) cur = shown.length - 1;
-    const rows = [el("div", "sticky top-0 z-10 bg-background px-2 text-xs font-medium text-muted-foreground pb-[0.3125rem] pt-2", "Model")];
-    shown.forEach((it, i) => {
-      const b = el("button", rowClass + " justify-between" + (i === cur ? " bg-state-hover text-foreground" : ""));
-      b.type = "button";
-      b.setAttribute("role", "option");
-      b.append(el("span", "truncate", it.label), icon("check", "icon16 shrink-0 text-subtle-foreground" + (it.id === modelKey() ? "" : " opacity-0")));
-      b.onclick = () => pick(it);
-      rows.push(b);
-    });
+    const rows = [];
+    if (!shown.length) {
+      rows.push(el("div", "session-empty", "No matching models"));
+    } else {
+      shown.forEach((it, i) => {
+        const b = el("button", "menu-row" + (i === cur ? " sel" : ""));
+        b.type = "button";
+        b.setAttribute("role", "option");
+        const ck = icon("check", "icon14");
+        ck.style.opacity = it.id === modelKey() ? "0.75" : "0";
+        b.append(el("span", "menu-row-label", it.label), ck);
+        b.onclick = () => pick(it);
+        rows.push(b);
+      });
+    }
     listbox.replaceChildren(...rows);
-    if (cur >= 0) rows[cur + 1].scrollIntoView({ block: "nearest" });
+    if (cur >= 0 && rows[cur]) rows[cur].scrollIntoView({ block: "nearest" });
     pop.position();
   }
+
   function fillTabs() {
     tabs.replaceChildren(...ps.map((p) => {
-      const b = el("button", "flex items-center justify-center border-b-2 h-7 w-6 " + (p === tab ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"));
+      const b = el("button", "picker-tab" + (p === tab ? " on" : ""));
       b.type = "button";
       b.title = p.name;
       b.append(logo(p.id, "size-4"));
@@ -1027,23 +1979,24 @@ async function openPicker() {
       return b;
     }));
   }
+
   function renderThink() {
     const e = state.efforts[modelKey()];
     const ls = e && e.length ? ["off", ...e] : levels;
-    const group = el("div", "items-center justify-center flex flex-wrap gap-1");
+    const seg = el("div", "think-seg");
     for (const l of ls) {
-      const b = el("button", "inline-flex items-center justify-center bg-transparent h-6 min-w-0 flex-auto shrink-0 whitespace-nowrap rounded-sm px-1 text-xs font-normal shadow-none hover:bg-state-hover hover:text-foreground data-[state=on]:bg-state-active data-[state=on]:text-foreground transition-none", levelName(l));
+      const b = el("button", "think-btn", levelFullName(l));
       b.type = "button";
       b.dataset.state = l === thinkingNow() ? "on" : "off";
-      b.dataset.level = l;
       b.onclick = () => {
         setThinking(l);
         renderThink();
       };
-      group.append(b);
+      seg.append(b);
     }
-    think.replaceChildren(el("div", "text-xs font-medium text-muted-foreground mb-2 px-1", "Reasoning"), group);
+    think.replaceChildren(el("div", "picker-think-head", "Reasoning"), seg);
   }
+
   q.oninput = () => {
     cur = q.value ? 0 : -1;
     fillList();
@@ -1066,7 +2019,7 @@ async function openPicker() {
   if (!mobile.matches && !matchMedia("(pointer: coarse)").matches) q.focus();
 }
 
-// ---- themes -----------------------------------------------------------------
+// ---- Settings & Themes (No redundant /login button) -------------------------
 
 function swatches(name) {
   const s = el("span", "swatch");
@@ -1080,16 +2033,18 @@ function swatches(name) {
 
 function openSettings() {
   if (pop.kind === "settings") return pop.close();
-  pop.open("settings", $("settings"), "p-1 w-52", "above");
+  pop.open("settings", $("settings"), "menu-pad menu-w-md", "above");
   let choice = state.cfg.Theme;
+  if (!themes[choice]) choice = "dark";
   const names = Object.keys(themes), rows = [];
-  const mark = () => rows.forEach((b, i) => b.classList.toggle("bg-state-hover", names[i] === choice));
+  const mark = () => rows.forEach((b, i) => b.classList.toggle("sel", names[i] === choice));
   const preview = (t) => {
     choice = t;
     applyTheme(t);
     mark();
   };
-  pop.box.append(el("div", "px-2 pt-1 pb-[0.3125rem] text-xs font-medium text-muted-foreground", "Theme"));
+
+  pop.box.append(el("div", "menu-head", "Theme"));
   for (const t of names) {
     const b = menuRow("", t, () => {
       preview(t);
@@ -1102,18 +2057,39 @@ function openSettings() {
     rows.push(b);
     pop.box.append(b);
   }
-  pop.box.append(el("div", "my-1 border-t border-sidebar-border"), menuRow("key", "Login", () => {
-    pop.close();
-    drawer(false);
-    run("/login");
-  }));
+
+  pop.box.append(el("div", "menu-sep"));
+  const sRow = el("div", "scale-row");
+  const sCtrl = el("div", "scale-ctrl");
+  const btnDec = el("button", "scale-btn", "−");
+  const valBtn = el("button", "scale-val");
+  const btnInc = el("button", "scale-btn", "+");
+  btnDec.type = valBtn.type = btnInc.type = "button";
+  btnDec.title = "Smaller (Ctrl+-)";
+  btnInc.title = "Larger (Ctrl++)";
+  valBtn.title = "Reset to 100% (Ctrl+0)";
+
+  const syncScaleUI = () => {
+    const px = currentRootPx();
+    valBtn.textContent = scalePct(px) + "%";
+    btnDec.disabled = px <= SCALE_STEPS[0];
+    btnInc.disabled = px >= SCALE_STEPS[SCALE_STEPS.length - 1];
+  };
+  btnDec.onclick = () => { stepScale(-1, false); syncScaleUI(); };
+  btnInc.onclick = () => { stepScale(1, false); syncScaleUI(); };
+  valBtn.onclick = () => { applyScale(DEFAULT_ROOT_PX, false); syncScaleUI(); };
+  syncScaleUI();
+
+  sCtrl.append(btnDec, valBtn, btnInc);
+  sRow.append(el("span", "scale-label", "Scale"), sCtrl);
+  pop.box.append(sRow);
+
   pop.box.onkeydown = (ev) => {
     if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
     ev.preventDefault();
     const i = (names.indexOf(choice) + (ev.key === "ArrowDown" ? 1 : -1) + names.length) % names.length;
     rows[i].focus();
   };
-  // whatever is on screen when the list goes away is the choice, as in the TUI
   pop.leave = () => {
     pop.box.onkeydown = null;
     if (choice !== state.cfg.Theme) setTheme(choice);
@@ -1121,18 +2097,59 @@ function openSettings() {
   mark();
   pop.position();
   const at = rows[Math.max(0, names.indexOf(choice))];
-  if (!matchMedia("(pointer: coarse)").matches) at.focus();
+  if (at && !matchMedia("(pointer: coarse)").matches) at.focus();
 }
 
-// ---- sessions ---------------------------------------------------------------
+// ---- Sidebar Sessions & Toggled Search Button -------------------------------
 
 function ago(unix) {
-  const s = Date.now() / 1000 - unix;
+  const s = Math.max(0, Date.now() / 1000 - unix);
   if (s < 60) return "now";
   if (s < 3600) return Math.floor(s / 60) + "m";
   if (s < 172800) return Math.floor(s / 3600) + "h";
   return Math.floor(s / 86400) + "d";
 }
+
+function toggleSearch(force) {
+  const next = typeof force === "boolean" ? force : !state.searchOpen;
+  state.searchOpen = next;
+  $("filter-wrap").hidden = !next;
+  $("search-btn").setAttribute("aria-expanded", String(next));
+  $("search-btn").classList.toggle("is-active", next);
+  if (next) {
+    if ($("shell").classList.contains("collapsed")) collapse(false);
+    $("filter").focus();
+    $("filter").select();
+  } else {
+    $("filter").value = "";
+    state.filter = "";
+    renderSessions();
+  }
+}
+
+$("search-btn").onclick = () => toggleSearch();
+$("filter").addEventListener("input", () => {
+  state.filter = $("filter").value;
+  renderSessions();
+});
+$("filter").addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    ev.stopPropagation();
+    toggleSearch(false);
+    input.focus();
+  }
+});
+$("filter-clear").onclick = () => {
+  if ($("filter").value) {
+    $("filter").value = "";
+    state.filter = "";
+    renderSessions();
+    $("filter").focus();
+  } else {
+    toggleSearch(false);
+  }
+};
 
 function regen(id) {
   const s = state.sessions.find((x) => x.id === id);
@@ -1147,57 +2164,96 @@ function regen(id) {
 }
 
 let renaming = "";
+let titleRenaming = false;
 
 function renderSessions() {
   if (renaming) return;
-  $("sessions").replaceChildren(...state.sessions.map((s) => {
+  const q = state.filter.trim().toLowerCase();
+  const list = q
+    ? state.sessions.filter((s) => ((s.name || "unnamed") + " " + (s.model || "")).toLowerCase().includes(q))
+    : state.sessions;
+
+  const nodes = [el("div", "session-group-label", q ? "Results" : "Sessions")];
+  if (!list.length) {
+    if (q) nodes.push(el("div", "session-empty", "No matches"));
+    $("sessions").replaceChildren(...nodes);
+    return;
+  }
+
+  for (const s of list) {
     const on = s.id === state.sid;
-    const row = el("div", "session bb-sidebar-hover-actions-row group/thread-row flex w-full items-center gap-2 rounded-md pr-0 text-sm transition-none relative h-[var(--bb-sidebar-row-height)] cursor-pointer text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground bb-sidebar-accent-row select-none" + (on ? " on bg-sidebar-accent text-sidebar-accent-foreground" : ""));
-    row.style.paddingLeft = "8px";
-    const left = el("span", "relative flex min-w-0 flex-1 items-center gap-2 self-stretch");
-    left.append(icon(sessionIcons[s.icon] || "chat", "icon16 text-muted-foreground"), el("span", "name min-w-0 truncate whitespace-pre" + (s.naming ? " shimmer" : ""), s.naming ? "naming" : s.name || "unnamed"));
-    const slot = el("span", "relative shrink-0 h-7 w-7");
+    const row = el("div", "session-row" + (on ? " on" : ""));
+    const left = el("span", "session-left");
+    left.append(
+      icon(sessionIcons[s.icon] || "chat", "icon16 session-ic"),
+      el("span", "session-name" + (s.naming ? " pulse" : ""), s.naming ? "naming" : s.name || "unnamed")
+    );
+
+    const right = el("span", "session-right");
     if (s.running || (on && state.running)) {
-      const spin = el("span", "absolute inset-0 flex items-center justify-center text-subtle-foreground");
-      spin.append(icon("run", "icon16 spin running"));
-      slot.append(spin);
+      right.append(icon("run", "icon15 spin"));
+    } else {
+      right.append(el("span", "session-age", ago(s.updated)));
+      const more = el("button", "session-more");
+      more.type = "button";
+      more.setAttribute("aria-label", "Session options");
+      more.append(icon("dots", "icon14"));
+      more.onclick = (ev) => {
+        ev.stopPropagation();
+        sessionMenu(s, row, more);
+      };
+      right.append(more);
     }
-    row.append(left, slot);
+
+    row.append(left, right);
     row.onclick = () => openSession(s.id);
+    row.ondblclick = (ev) => {
+      if (ev.target.closest(".session-more")) return;
+      ev.stopPropagation();
+      rename(s, row);
+    };
     row.oncontextmenu = (ev) => {
       ev.preventDefault();
-      sessionMenu(s, row, ev.clientX, ev.clientY);
+      sessionMenu(s, row, null, ev.clientX, ev.clientY);
     };
-    return row;
-  }));
+    nodes.push(row);
+  }
+  $("sessions").replaceChildren(...nodes);
 }
 
-function sessionMenu(s, row, x, y) {
-  pop.open("session", row, "p-1 min-w-44", "");
-  pop.point = { x, y };
+function sessionMenu(s, row, anchorBtn, x, y) {
+  if (anchorBtn) {
+    if (pop.kind === "session" && pop.anchor === anchorBtn) return pop.close();
+    pop.open("session", anchorBtn, "menu-pad menu-w-sm", "below-end");
+  } else {
+    pop.open("session", row, "menu-pad menu-w-sm", "");
+    pop.point = { x, y };
+  }
   pop.box.append(
     menuRow("edit", "Rename", () => { pop.close(); rename(s, row); }),
-    menuRow("refresh", "Regenerate name", () => { pop.close(); regen(s.id); }),
+    menuRow("refresh", "Regenerate name", () => { pop.close(); regen(s.id); })
   );
   pop.position();
 }
 
+function saveSessionName(s, v) {
+  if (!v || v === s.name) return;
+  rpc.call("session.rename", { id: s.id, name: v, icon: s.icon }).catch((e) => notify(e.message, true));
+  s.name = v;
+  if (s.id === state.sid && state.info) state.info.name = v;
+}
+
 function rename(s, row) {
   renaming = s.id;
-  const name = row.querySelector(".name");
-  const box = el("input", "rename min-w-0 flex-1 rounded-sm bg-background px-1 text-sm text-foreground outline-none");
-  box.value = s.name;
+  const name = row.querySelector(".session-name");
+  const box = el("input", "session-rename");
+  box.value = s.name || "";
   box.onclick = (ev) => ev.stopPropagation();
   name.replaceWith(box);
   const end = (save) => {
     if (renaming !== s.id) return;
     renaming = "";
-    const v = box.value.trim();
-    if (save && v && v !== s.name) {
-      rpc.call("session.rename", { id: s.id, name: v, icon: s.icon }).catch((e) => notify(e.message, true));
-      s.name = v;
-      if (s.id === state.sid && state.info) state.info.name = v;
-    }
+    if (save) saveSessionName(s, box.value.trim());
     renderSessions();
     draw();
   };
@@ -1208,13 +2264,37 @@ function rename(s, row) {
     else if (ev.key === "Escape") end(false);
   };
   box.onblur = () => end(true);
-  setTimeout(() => {
-    box.focus();
-    box.select();
-  });
+  setTimeout(() => { box.focus(); box.select(); });
 }
 
-// ---- panel ------------------------------------------------------------------
+function renameHeaderTitle() {
+  if (!state.sid || !state.info || titleRenaming) return;
+  const s = state.sessions.find((x) => x.id === state.sid) || state.info;
+  titleRenaming = true;
+  const titleEl = $("title");
+  const box = el("input", "title-rename");
+  box.value = s.name || "";
+  titleEl.replaceWith(box);
+  const end = (save) => {
+    if (!titleRenaming) return;
+    titleRenaming = false;
+    if (save) saveSessionName(s, box.value.trim());
+    box.replaceWith(titleEl);
+    renderSessions();
+    draw();
+  };
+  box.onkeydown = (ev) => {
+    if (ev.isComposing) return;
+    ev.stopPropagation();
+    if (ev.key === "Enter") end(true);
+    else if (ev.key === "Escape") end(false);
+  };
+  box.onblur = () => end(true);
+  setTimeout(() => { box.focus(); box.select(); });
+}
+$("title").addEventListener("dblclick", renameHeaderTitle);
+
+// ---- Slash Commands & Palette -----------------------------------------------
 
 const commands = [
   ["/login", "sign in with an API key or an account"],
@@ -1226,14 +2306,32 @@ const commands = [
   ["/usage", "subscription limits"],
   ["/clear", "clear the screen"],
 ];
+
 const themes = {
-  dark: { dark: true, swatch: ["#a78bfa", "#86efac", "#fcd34d", "#f87171"], warn: "#fcd34d", danger: "#f87171" },
-  light: { dark: false, swatch: ["#6d28d9", "#15803d", "#b45309", "#b91c1c"], warn: "#b45309", danger: "#b91c1c" },
-  gray: { dark: true, canvas: "#17181a", ink: "#c9ccd1", swatch: ["#98a2b3", "#9bb5a3", "#c2b38c", "#c48d8d"], warn: "#c2b38c", danger: "#c48d8d" },
-  mono: { dark: true, canvas: "#111111", ink: "#e4e4e7", swatch: ["#e4e4e7", "#a1a1aa", "#71717a", "#52525b"], warn: "#e4e4e7", danger: "#e4e4e7" },
+  dark: { dark: true, swatch: ["#a78bfa", "#86efac", "#fcd34d", "#f87171"], warn: "#fbbf24", danger: "#f87171", ok: "#4ade80" },
+  light: { dark: false, swatch: ["#6d28d9", "#15803d", "#b45309", "#b91c1c"], warn: "#b45309", danger: "#c81e1e", ok: "#15803d" },
+  gray: { dark: true, canvas: "#17181a", ink: "#d2d5da", swatch: ["#98a2b3", "#9bb5a3", "#c2b38c", "#c48d8d"], warn: "#c2b38c", danger: "#e07a7a", ok: "#84c79b" },
+  mono: { dark: true, canvas: "#141415", ink: "#e4e4e7", swatch: ["#e4e4e7", "#a1a1aa", "#71717a", "#52525b"], warn: "#e4e4e7", danger: "#f87171", ok: "#a1a1aa" },
 };
 const levels = ["off", "minimal", "low", "medium", "high", "xhigh"];
 const compactAsk = "Your context is being compacted: write what must survive into a summary file and run `afk compact --summary FILE --keep N`.";
+
+async function systemTheme() {
+  if (!native || typeof window.go?.main?.App?.Theme !== "function") return;
+  let t;
+  try { t = JSON.parse(await window.go.main.App.Theme()); } catch { return; }
+  if (!t || !t.bg || !t.fg) return;
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(t.bg.slice(i, i + 2), 16));
+  themes.system = {
+    dark: r * 299 + g * 587 + b * 114 < 128000,
+    canvas: t.bg,
+    ink: t.fg,
+    swatch: [t.accent || t.fg, t.ok || t.fg, t.warn || t.fg, t.danger || t.fg],
+    warn: t.warn || "#fbbf24",
+    danger: t.danger || "#f87171",
+    ok: t.ok || "#4ade80",
+  };
+}
 
 function applyTheme(name) {
   if (!themes[name]) name = "dark";
@@ -1246,10 +2344,10 @@ function applyTheme(name) {
   }
   root.style.setProperty("--afk-warn", t.warn);
   root.style.setProperty("--afk-danger", t.danger);
+  if (t.ok) root.style.setProperty("--afk-ok", t.ok);
   const bg = getComputedStyle(document.body).backgroundColor;
   document.querySelector('meta[name="theme-color"]').content = bg;
   if (window.afkAndroid) {
-    // the computed colour can be oklch; a canvas turns it into the rgb android wants
     const c = el("canvas").getContext("2d", { willReadFrequently: true });
     c.fillStyle = bg;
     c.fillRect(0, 0, 1, 1);
@@ -1320,7 +2418,7 @@ function setStage() {
 
 function openLink(url) {
   if (!/^https?:\/\//.test(url)) return;
-  if (native) window.runtime.BrowserOpenURL(url);
+  if (native && window.runtime?.BrowserOpenURL) window.runtime.BrowserOpenURL(url);
   else window.open(url, "_blank", "noopener");
 }
 document.addEventListener("click", (ev) => {
@@ -1333,16 +2431,16 @@ document.addEventListener("click", (ev) => {
 function renderPanel(opening) {
   const mn = state.menu, rows = [];
   let selected = null;
-  const say = () => el("div", "say px-2 py-1.5 text-xs leading-relaxed text-muted-foreground break-words");
+  const say = () => el("div", "cmd-say");
   const row = (on) => {
-    const b = el("button", "item " + rowClass + (on ? " sel bg-state-hover text-foreground" : ""));
+    const b = el("button", "menu-row" + (on ? " sel" : ""));
     b.type = "button";
     return b;
   };
   if (!mn) {
     paletteMatches().forEach((c, i) => {
       const b = row(i === state.pal);
-      b.append(el("span", "label shrink-0", c[0]), el("span", "hint min-w-0 truncate text-subtle-foreground", c[1]));
+      b.append(el("span", "", c[0]), el("span", "menu-row-hint", c[1]));
       b.onclick = () => run(c[0]);
       if (i === state.pal) selected = b;
       rows.push(b);
@@ -1354,18 +2452,24 @@ function renderPanel(opening) {
   } else if (mn.stage === "confirm") {
     const d = say();
     d.textContent = "Signing in to " + mn.target.label + " with a subscription uses that vendor's own client identity. This may violate the provider's terms of service and the account can be suspended.";
-    d.append(el("div", "ask mt-2 text-foreground", ["Type YES to continue", "Type SURE", "Type 100% to sign in"][mn.confirm]));
+    const ask = el("div", "", ["Type YES to continue", "Type SURE", "Type 100% to sign in"][mn.confirm]);
+    ask.style.marginTop = "0.5rem";
+    ask.style.color = "var(--foreground)";
+    d.append(ask);
     rows.push(d);
   } else if (mn.stage === "oauth") {
     const d = say();
-    if (!mn.url) d.append(el("span", "shimmer", "starting"));
+    if (!mn.url) d.append(el("span", "pulse", "starting"));
     else {
-      const a = el("a", "underline underline-offset-2 text-foreground", mn.url);
+      const a = el("a", "", mn.url);
       a.href = mn.url;
+      a.style.textDecoration = "underline";
+      a.style.color = "var(--foreground)";
       d.append(a);
       if (mn.code) {
-        const c = el("div", "ask mt-2", "and enter ");
-        c.append(el("code", "rounded bg-muted/70 px-1.5 py-0.5 font-mono text-xs text-foreground", mn.code));
+        const c = el("div", "", "and enter ");
+        c.style.marginTop = "0.5rem";
+        c.append(el("code", "inline-code", mn.code));
         d.append(c);
       }
     }
@@ -1374,18 +2478,18 @@ function renderPanel(opening) {
     let n = 0;
     for (const it of visible()) {
       if (it.header) {
-        rows.push(el("div", "head px-2 pt-2 pb-[0.3125rem] text-xs font-medium text-muted-foreground", it.label));
+        rows.push(el("div", "menu-head", it.label));
         continue;
       }
       const i = n++;
       const b = row(i === mn.cur);
       if (mn.kind === "login") {
         b.classList.add(it.active ? "on" : "off");
-        b.append(logo(it.provider, "size-3.5 shrink-0"));
+        b.append(logo(it.provider, "size-3.5"));
       }
-      b.append(el("span", "label min-w-0 truncate flex-1", it.label));
-      if (it.hint) b.append(el("span", "hint shrink-0 text-subtle-foreground", it.hint));
-      if (mn.kind === "login" && it.active) b.append(icon("check", "icon16 shrink-0 text-subtle-foreground"));
+      b.append(el("span", "menu-row-label", it.label));
+      if (it.hint) b.append(el("span", "menu-row-hint", it.hint));
+      if (mn.kind === "login" && it.active) b.append(icon("check", "icon14"));
       if (mn.kind === "theme") {
         b.append(swatches(it.id));
         b.onpointermove = () => {
@@ -1397,7 +2501,7 @@ function renderPanel(opening) {
       b.onclick = () => choose(it);
       if (i === mn.cur) {
         selected = b;
-        if (mn.kind === "theme") applyTheme(it.id); // live preview
+        if (mn.kind === "theme") applyTheme(it.id);
       }
       rows.push(b);
     }
@@ -1407,6 +2511,8 @@ function renderPanel(opening) {
   if (selected) requestAnimationFrame(() => selected.scrollIntoView({ block: opening ? "center" : "nearest" }));
   renderControls();
 }
+
+// ---- Subscription Quotas / Usage Panel --------------------------------------
 
 function resetsIn(unix) {
   const m = Math.ceil((unix - Date.now() / 1000) / 60);
@@ -1422,10 +2528,10 @@ function showLimits(open) {
   limits.open = open;
   $("limits").hidden = !open;
   $("usage").setAttribute("aria-expanded", String(open));
-  $("usage").classList.toggle("bg-sidebar-accent", open);
+  $("usage").classList.toggle("is-active", open);
   if (!open) return;
   if (mobile.matches) drawer(true);
-  else if ($("side").dataset.collapsible) collapse(false);
+  else if ($("shell").classList.contains("collapsed")) collapse(false);
   renderLimits();
   loadLimits();
 }
@@ -1447,69 +2553,72 @@ async function loadLimits() {
 }
 
 function renderLimits() {
-  const box = $("limits"), list = limits.data || [];
-  if (!list.some((u) => u.provider === limits.tab)) limits.tab = "";
-  const head = el("div", "flex h-9 min-w-0 shrink-0 items-center gap-1 border-b border-sidebar-border px-1.5");
-  const tabs = el("div", "flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto");
-  const tab = (id, title) => {
+  const box = $("limits"), items = limits.data || [];
+  if (!items.some((u) => u.provider === limits.tab)) limits.tab = "";
+  const head = el("div", "limits-head");
+  const tabs = el("div", "limits-tabs");
+  const addTab = (id, title) => {
     const on = id === limits.tab;
-    const b = el("button", "relative flex h-6 shrink-0 cursor-pointer items-center justify-center rounded-md " + (id ? "w-7 " : "px-2 ") + (on ? "bg-sidebar-accent text-sidebar-foreground" : "text-muted-foreground hover:text-sidebar-foreground"));
+    const b = el("button", "limits-tab" + (id ? " icon-only" : "") + (on ? " on" : ""));
+    b.type = "button";
     b.title = title;
-    b.append(id ? logo(id, "size-3.5") : el("span", "text-2xs font-medium", "All"));
-    b.onclick = () => {
-      limits.tab = id;
-      renderLimits();
-    };
+    b.append(id ? logo(id, "size-3.5") : el("span", "", "All"));
+    b.onclick = () => { limits.tab = id; renderLimits(); };
     tabs.append(b);
   };
-  tab("", "All");
-  for (const u of list) tab(u.provider, u.name);
-  const act = "flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground";
-  const reload = el("button", act);
+  addTab("", "All");
+  for (const u of items) addTab(u.provider, u.name);
+
+  const reload = el("button", "icon-btn");
+  reload.type = "button";
+  reload.style.width = reload.style.height = "1.5rem";
   reload.setAttribute("aria-label", "Reload usage");
   reload.append(icon("refresh", "icon14" + (limits.loading ? " spin-fast" : "")));
   reload.onclick = loadLimits;
-  const close = el("button", act);
+
+  const close = el("button", "icon-btn");
+  close.type = "button";
+  close.style.width = close.style.height = "1.5rem";
   close.setAttribute("aria-label", "Close usage");
-  close.append(icon("chevdown"));
+  close.append(icon("chevdown", "icon14"));
   close.onclick = () => showLimits(false);
   head.append(tabs, reload, close);
 
-  const body = el("div", "min-h-0 overflow-y-auto p-2.5");
-  const note = (text, cls) => body.append(el("p", "text-2xs text-subtle-foreground" + (cls || ""), text));
-  if (!limits.data) note(limits.loading ? "fetching" : "unavailable", limits.loading ? " shimmer" : "");
-  else if (!list.length) note("no subscription signed in");
+  const body = el("div", "limits-body");
+  const note = (text, cls) => body.append(el("p", cls || "", text));
+  if (!limits.data) note(limits.loading ? "fetching" : "unavailable", limits.loading ? "pulse" : "");
+  else if (!items.length) note("no subscription signed in");
   else {
-    body.append(el("p", "mb-2 text-2xs font-medium text-subtle-foreground", "Quota used"));
     const grid = el("div", "limits-grid");
     const num = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(2));
     const amount = (v, unit) => (unit === "$" ? "$" + num(v) : num(v) + (unit ? " " + unit : ""));
-    for (const u of list) {
+    for (const u of items) {
       if (limits.tab && u.provider !== limits.tab) continue;
-      const sec = el("section", "usage limits-section border-t border-sidebar-border");
-      const h = el("div", "limits-full flex h-5 min-w-0 items-center gap-1.5");
-      h.append(logo(u.provider, "size-3 shrink-0"), el("h3", "min-w-0 flex-1 truncate text-2xs font-medium text-sidebar-foreground", u.name));
-      if (u.plan) h.append(el("span", "shrink-0 rounded-sm bg-sidebar-border/60 px-1 py-0.5 text-2xs leading-none text-subtle-foreground", u.plan));
+      const sec = el("section", "usage limits-section");
+      const h = el("div", "limits-full limits-provider-head");
+      h.append(logo(u.provider, "size-3.5"), el("span", "menu-row-label", u.name));
+      if (u.plan) h.append(el("span", "limits-plan", u.plan));
       sec.append(h);
-      if (u.error) sec.append(el("div", "err limits-full text-2xs break-words", u.error));
+      if (u.error) sec.append(el("div", "err limits-full", u.error));
       for (const w of u.windows || []) {
         const p = w.used_pct;
         let detail = "";
         if (w.limit > 0) detail = amount(w.used || 0, w.unit === "$" ? "$" : "") + " / " + amount(w.limit, w.unit);
         else if (p < 0) detail = amount(w.used || 0, w.unit);
         const reset = w.resets > 0 ? resetsIn(w.resets) : "";
-        const row = el("div", "win limits-row text-2xs");
+        const row = el("div", "limits-row");
         row.title = [w.label, detail, reset && "resets in " + reset].filter(Boolean).join(", ");
-        row.append(el("span", "max-w-20 truncate text-subtle-foreground", w.label));
+        row.append(el("span", "ctx-k", w.label));
         if (p >= 0) {
-          const bar = el("span", "h-1 min-w-0 overflow-hidden rounded-full bg-sidebar-border"), fill = el("span", "fill block h-full rounded-full bg-primary" + (p >= 90 ? " bad" : p >= 70 ? " warn" : ""));
+          const bar = el("span", "limits-bar");
+          const fill = el("span", "limits-fill" + (p >= 90 ? " bad" : p >= 70 ? " warn" : ""));
           fill.style.width = Math.max(2, Math.min(100, p)) + "%";
           bar.append(fill);
-          row.append(bar, el("span", "text-right tabular-nums text-sidebar-foreground", Math.round(p) + "%"));
+          row.append(bar, el("span", "ctx-v", Math.round(p) + "%"));
         } else {
-          row.append(el("span", "limits-wide min-w-0 truncate text-right tabular-nums text-sidebar-foreground", detail));
+          row.append(el("span", "limits-wide ctx-v", detail));
         }
-        row.append(el("span", "text-right tabular-nums text-subtle-foreground", reset));
+        row.append(el("span", "ctx-k tabular-nums", reset));
         sec.append(row);
       }
       grid.append(sec);
@@ -1518,6 +2627,8 @@ function renderLimits() {
   }
   box.replaceChildren(head, body);
 }
+
+// ---- Command Execution & Keyboard Handling ----------------------------------
 
 function sessionItems() {
   return [{ id: "new", label: "new" }].concat(state.sessions.map((s) => ({
@@ -1582,6 +2693,7 @@ async function run(name, arg) {
       case "/clear":
         closeMenu();
         state.items = [];
+        state.first = 0;
         state.work = -1;
         draw();
         return;
@@ -1603,7 +2715,7 @@ function setModel(id) {
   const cut = id.indexOf("/"), provider = id.slice(0, cut), model = id.slice(cut + 1);
   state.cfg.Model = id;
   remember("model", id);
-  if (state.sid) {
+  if (state.sid && state.info) {
     Object.assign(state.info, { provider, model });
     rpc.call("session.model", { id: state.sid, provider, model }).catch((e) => notify(e.message, true));
   }
@@ -1613,7 +2725,7 @@ function setModel(id) {
 function setThinking(level) {
   state.cfg.Thinking = level;
   remember("thinking", level);
-  if (state.sid) {
+  if (state.sid && state.info) {
     state.info.thinking = level;
     rpc.call("session.thinking", { id: state.sid, level }).catch((e) => notify(e.message, true));
   }
@@ -1637,12 +2749,9 @@ function choose(it) {
   }
   closeMenu();
   switch (mn.kind) {
-    case "thinking":
-      return setThinking(it.id);
-    case "theme":
-      return setTheme(it.id);
-    case "sessions":
-      return openSession(it.id);
+    case "thinking": return setThinking(it.id);
+    case "theme": return setTheme(it.id);
+    case "sessions": return openSession(it.id);
   }
 }
 
@@ -1742,7 +2851,6 @@ function onKey(ev) {
         }
         return;
       }
-      // a touch keyboard's Enter is a newline; the send button sends
       if (matchMedia("(pointer: coarse)").matches && !mn && !input.value.startsWith("/")) return;
       ev.preventDefault();
       return enter();
@@ -1792,7 +2900,66 @@ input.addEventListener("input", () => {
   renderPanel();
 });
 
-// ---- chrome -----------------------------------------------------------------
+// Desktop Shortcuts (Zoom, Sidebar Toggle, Session Search, New Session)
+window.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && pop.kind && ev.target !== input) {
+    pop.close();
+    return;
+  }
+  const mod = ev.ctrlKey || ev.metaKey;
+  if (!mod || ev.altKey) return;
+  if (ev.key === "=" || ev.key === "+" || ev.code === "NumpadAdd") {
+    ev.preventDefault();
+    stepScale(1, true);
+  } else if (ev.key === "-" || ev.code === "NumpadSubtract") {
+    ev.preventDefault();
+    stepScale(-1, true);
+  } else if (ev.key === "0" || ev.code === "Numpad0") {
+    ev.preventDefault();
+    applyScale(DEFAULT_ROOT_PX, true);
+  } else if (!ev.shiftKey && ev.code === "KeyB") {
+    ev.preventDefault();
+    if (mobile.matches) drawer(!$("main").dataset.sidebarShelf);
+    else collapse(!$("shell").classList.contains("collapsed"));
+  } else if (!ev.shiftKey && ev.code === "KeyF") {
+    ev.preventDefault();
+    toggleSearch(!state.searchOpen);
+  } else if (!ev.shiftKey && ev.code === "KeyN") {
+    ev.preventDefault();
+    drawer(false);
+    newSession();
+  }
+});
+
+window.addEventListener("keydown", (ev) => {
+  if (ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey || pop.kind || state.menu) return;
+  if (ev.key !== "PageUp" && ev.key !== "PageDown") return;
+  const active = document.activeElement;
+  if (active && active !== input && (active.tagName === "INPUT" || active.tagName === "TEXTAREA")) return;
+  if (active === input && input.value.includes("\n")) return;
+  if ($("main").classList.contains("home") || maxScrollOf(scroller) <= 1) return;
+  ev.preventDefault();
+  const up = ev.key === "PageUp";
+  if (up) {
+    stick = false;
+    letGoAt = performance.now();
+  }
+  scroller.scrollBy({ top: (up ? -1 : 1) * scroller.clientHeight * 0.85, behavior: "smooth" });
+});
+
+// Ctrl+wheel changes the scale. The native window takes it before the page
+// (see afk-gui) and calls afkZoom; a browser has to listen for it here.
+window.afkZoom = (dir) => stepScale(dir, true);
+if (!native) {
+  window.addEventListener("wheel", (ev) => {
+    if (!(ev.ctrlKey || ev.metaKey)) return;
+    ev.preventDefault();
+    if (ev.deltaY < 0) stepScale(1, true);
+    else if (ev.deltaY > 0) stepScale(-1, true);
+  }, { passive: false });
+}
+
+// ---- Chrome, Phone Pairing & Mobile Swipe Drawer ----------------------------
 
 function notify(text, bad) {
   const t = el("div", "toast" + (bad ? " bad" : ""), text);
@@ -1801,19 +2968,22 @@ function notify(text, bad) {
   while (box.children.length > 3) box.firstElementChild.remove();
   setTimeout(() => {
     t.classList.add("gone");
-    setTimeout(() => t.remove(), 300);
-  }, 3600);
+    setTimeout(() => t.remove(), 220);
+  }, 3200);
 }
 
 const mobile = matchMedia("(max-width: 767px)");
 
 async function openPhone() {
   if (pop.kind === "phone") return pop.close();
-  pop.open("phone", $("phone"), "p-3 w-64", "above");
+  pop.open("phone", $("phone"), "menu-w-phone", "above");
   const show = (st) => {
     if (pop.kind !== "phone") return;
     const btn = (label, on) => {
-      const b = el("button", "mt-3 flex h-8 w-full cursor-pointer items-center justify-center rounded-md border border-border text-xs text-foreground hover:bg-state-hover", label);
+      const b = el("button", "btn-outline", label);
+      b.type = "button";
+      b.style.width = "100%";
+      b.style.marginTop = "0.75rem";
       b.onclick = () => {
         b.disabled = true;
         rpc.call("phone.set", { on }).then(show, (e) => {
@@ -1823,15 +2993,28 @@ async function openPhone() {
       };
       return b;
     };
-    const parts = [el("div", "text-xs font-medium text-muted-foreground", "Phone")];
+    const parts = [el("div", "ctx-title", "Phone")];
     if (st.on && st.qr) {
-      const img = el("img", "qr mt-3");
+      const img = el("img", "qr");
+      img.style.marginTop = "0.75rem";
       img.alt = "Pairing code";
       img.src = st.qr;
-      parts.push(img, el("p", "mt-3 text-xs text-muted-foreground", "Scan it in the afk app, on the same network."), btn("Turn off", false));
+      const p = el("p", "ctx-k", "Scan it in the afk app, on the same network.");
+      p.style.margin = "0.625rem 0 0";
+      p.style.fontSize = "var(--text-xs)";
+      parts.push(img, p, btn("Turn off", false));
     } else {
-      if (st.error) parts.push(el("p", "mt-2 text-xs err-text break-words", st.error));
-      parts.push(el("p", "mt-2 text-xs text-muted-foreground", "Opens port 7718 on your network. Whoever scans the code can run commands on this computer."), btn("Turn on", true));
+      if (st.error) {
+        const er = el("p", "err-text", st.error);
+        er.style.margin = "0.5rem 0 0";
+        er.style.fontSize = "var(--text-xs)";
+        parts.push(er);
+      }
+      const p = el("p", "ctx-k", "Opens port 7718 on your network. Whoever scans the code can run commands on this computer.");
+      p.style.margin = "0.5rem 0 0";
+      p.style.fontSize = "var(--text-xs)";
+      p.style.lineHeight = "1.45";
+      parts.push(p, btn("Turn on", true));
     }
     pop.box.replaceChildren(...parts);
     pop.position();
@@ -1843,6 +3026,7 @@ async function openPhone() {
     notify(e.message, true);
   }
 }
+
 function drawer(open) {
   if (open) $("main").dataset.sidebarShelf = "open";
   else delete $("main").dataset.sidebarShelf;
@@ -1853,6 +3037,7 @@ function collapse(on) {
   $("side").dataset.collapsible = on ? "offcanvas" : "";
   $("shell").classList.toggle("collapsed", on);
 }
+
 $("toggle").onclick = () => (mobile.matches ? drawer(false) : collapse(true));
 $("show").onclick = () => (mobile.matches ? drawer(true) : collapse(false));
 $("main").addEventListener("pointerdown", (ev) => {
@@ -1861,7 +3046,7 @@ $("main").addEventListener("pointerdown", (ev) => {
   ev.stopPropagation();
   drawer(false);
 }, true);
-// the drawer follows the finger: right to open, left (or a tap beside it) to close
+
 let swipe = null;
 $("shell").addEventListener("touchstart", (ev) => {
   swipe = null;
@@ -1911,11 +3096,11 @@ function settle(ev) {
 $("shell").addEventListener("touchend", settle);
 $("shell").addEventListener("touchcancel", settle);
 
-// android's back closes what is open before it leaves the app
 window.afkBack = () => {
-  if (zoomed) zoomed();
+  if (closeLightbox) closeLightbox(false);
   else if (pop.kind) pop.close();
   else if (state.menu || input.value.startsWith("/")) escape();
+  else if (state.searchOpen) toggleSearch(false);
   else if ($("main").dataset.sidebarShelf) drawer(false);
   else return false;
   return true;
@@ -1948,30 +3133,35 @@ $("ring").onclick = () => {
 };
 $("actions").onclick = () => {
   if (pop.kind === "actions") return pop.close();
-  pop.open("actions", $("actions"), "p-1 min-w-44", "below");
+  pop.open("actions", $("actions"), "menu-pad menu-w-sm", "below");
   pop.box.append(
+    menuRow("edit", "Rename", () => { pop.close(); renameHeaderTitle(); }),
     menuRow("refresh", "Regenerate name", () => { pop.close(); regen(state.sid); }),
-    menuRow("compact", "Compact", () => { pop.close(); run("/compact"); }),
+    menuRow("compact", "Compact", () => { pop.close(); run("/compact"); })
   );
   pop.position();
 };
-document.addEventListener("keydown", (ev) => {
-  if (ev.key === "Escape" && pop.kind && ev.target !== input) pop.close();
-});
+
 $("composer").onsubmit = (ev) => {
   ev.preventDefault();
   if (state.running && !state.menu) return interrupt();
   if (state.menu || input.value.trim() || attached.length) enter();
 };
 $("composer").onclick = (ev) => {
-  if (ev.target === $("composer") && !input.hidden) input.focus();
+  if ((ev.target === $("composer") || ev.target.classList.contains("composer-editor")) && !input.hidden) input.focus();
 };
 $("reconnect").onclick = connect;
 
-window.addEventListener("load", () => {
+window.addEventListener("load", async () => {
   if (native) {
-    window.runtime.EventsOn("rpc", (line) => rpc.receive(line));
-    window.runtime.EventsOn("closed", (gen) => { if (gen === nativeGen) lost(); });
+    if (typeof window.go?.main?.App?.Session === "function") {
+      state.sid = await window.go.main.App.Session();
+    }
+    window.addEventListener("focus", () => systemTheme().then(() => applyTheme(state.cfg.Theme)));
+    if (window.runtime?.EventsOn) {
+      window.runtime.EventsOn("rpc", (line) => rpc.receive(line));
+      window.runtime.EventsOn("closed", (gen) => { if (gen === nativeGen) lost(); });
+    }
   }
   connect();
   draw();

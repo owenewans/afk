@@ -23,15 +23,17 @@ func (m Model) View() tea.View {
 	}
 
 	rule := m.st.accent.Render(strings.Repeat("─", m.w))
-	n := m.chatHeight()
+	pv := m.panelView()
+	iv := m.inputView()
+	n := max(1, m.h-(1+1+len(pv)+1+lipgloss.Height(iv)+1+1))
 	rows := viewWindow(m.chatLines(n+m.off), n, m.off)
 	pictures := m.placePictures(rows)
 	if len(pictures) > 0 {
 		pinRows(rows, m.w)
 	}
 	rows = append(rows, "", m.meterLine())
-	rows = append(rows, m.panelView()...)
-	rows = append(rows, rule, m.inputView(), rule, m.footerLine())
+	rows = append(rows, pv...)
+	rows = append(rows, rule, iv, rule, m.footerLine())
 
 	v := tea.NewView(strings.Join(m.overlayToasts(rows), "\n"))
 	v.Images = pictures
@@ -44,7 +46,7 @@ func (m Model) View() tea.View {
 // chatHeight is how many chat lines fit above the meter: the rest is gap,
 // meter, panel, rule, input, rule and footer.
 func (m Model) chatHeight() int {
-	return max(1, m.h-(1+1+len(m.panelView())+1+lipgloss.Height(m.inputView())+1+1))
+	return max(1, m.h-(1+1+len(m.panelView())+1+max(1, m.ta.Height())+1+1))
 }
 
 // connView is the centred "no connection" screen. At first launch it is
@@ -226,10 +228,16 @@ func styleAll(lines []string, s lipgloss.Style) []string {
 // chatLines renders the chat from the newest item back until it has need
 // lines (or the whole chat): long sessions cost no more than a screenful.
 func (m Model) chatLines(need int) []string {
+	if need <= 0 {
+		return nil
+	}
 	var parts [][]string
 	total := 0
 	for i := len(m.items) - 1; i >= 0 && total < need; i-- {
-		l := m.itemLines(i)
+		l := m.itemLinesRef(i)
+		if rem := need - total; len(l) > rem {
+			l = l[len(l)-rem:]
+		}
 		parts = append(parts, l)
 		total += len(l)
 	}
@@ -241,6 +249,10 @@ func (m Model) chatLines(need int) []string {
 }
 
 func (m Model) itemLines(i int) []string {
+	return cloneLines(m.itemLinesRef(i))
+}
+
+func (m Model) renderItemLinesUncached(i int) []string {
 	st, it := m.st, m.items[i]
 	lines := []string{""}
 	switch it.kind {
@@ -309,13 +321,21 @@ func (m Model) workLines(it item, n int) []string {
 
 // kidLineMax is the length of the longest expanded turn.
 func (m Model) kidLineMax() int {
-	n := 0
-	for _, it := range m.items {
-		if it.kind == kWork {
-			n = max(n, len(m.workLines(it, revealAll)))
+	return m.cachedKidLineMax()
+}
+
+func (m Model) bashCmdLines(cmd string) []string {
+	st := m.st
+	wrapped := m.hardwrap(strings.Split(cmd, "\n"), 8)
+	out := make([]string, len(wrapped))
+	for i, l := range wrapped {
+		lead := "     "
+		if i == 0 {
+			lead = "   " + st.accent.Render("$") + " "
 		}
+		out[i] = lead + st.fg.Render(l)
 	}
-	return n
+	return out
 }
 
 // kidLines is one thing the agent did, shown when the work is expanded.
@@ -327,19 +347,18 @@ func (m Model) kidLines(k item) []string {
 	case kNarr:
 		return styleAll(m.wrap(k.text, 3), st.dim)
 	case kBash: // all of it: the command and its whole output, long lines wrapped
-		var out []string
-		for i, l := range m.hardwrap(strings.Split(k.text, "\n"), 8) {
-			lead := "     "
-			if i == 0 {
-				lead = "   " + st.accent.Render("$") + " "
-			}
-			out = append(out, lead+st.fg.Render(l))
-		}
+		cmdLines := m.bashCmdLines(k.text)
 		if k.out == nil {
-			out = append(out, "     "+m.shimmer("running"))
+			out := make([]string, len(cmdLines)+1)
+			copy(out, cmdLines)
+			out[len(cmdLines)] = "     " + m.shimmer("running")
+			return out
 		}
-		for _, l := range m.hardwrap(k.out, 6) {
-			out = append(out, "     "+st.dim.Render(l))
+		wrappedOut := m.hardwrap(k.out, 6)
+		out := make([]string, len(cmdLines)+len(wrappedOut))
+		copy(out, cmdLines)
+		for i, l := range wrappedOut {
+			out[len(cmdLines)+i] = "     " + st.dim.Render(l)
 		}
 		return out
 	}
@@ -348,10 +367,13 @@ func (m Model) kidLines(k item) []string {
 
 // hardwrap breaks lines that do not fit the screen less margin.
 func (m Model) hardwrap(lines []string, margin int) []string {
-	var out []string
+	limit := max(10, m.w-margin)
+	out := make([]string, 0, len(lines))
 	for _, l := range lines {
-		l = strings.ReplaceAll(l, "\t", "    ")
-		out = append(out, strings.Split(ansi.Hardwrap(l, max(10, m.w-margin), true), "\n")...)
+		if strings.IndexByte(l, '\t') >= 0 {
+			l = strings.ReplaceAll(l, "\t", "    ")
+		}
+		out = append(out, hardwrapLineFast(l, limit)...)
 	}
 	return out
 }

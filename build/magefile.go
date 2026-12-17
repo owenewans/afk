@@ -27,7 +27,7 @@ func Build() error {
 		return err
 	}
 	return sh.RunWithV(map[string]string{"CGO_ENABLED": "1"},
-		"go", "build", "-C", "..", "-trimpath", "-tags", "desktop,production,webkit2_41", "-o", "bin/", "./cmd/afk-gui")
+		"go", "build", "-C", "..", "-trimpath", "-tags", "desktop", "-o", "bin/", "./cmd/afk-gui")
 }
 
 // Catalog refreshes the embedded models.dev snapshot.

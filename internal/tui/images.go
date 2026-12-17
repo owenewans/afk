@@ -57,12 +57,16 @@ func imagePaths(line string) []string {
 func (m Model) picKey(path string) string { return m.sid + "\x01" + path }
 
 // loadPictures asks afkd for the pictures on screen that nobody asked for yet.
-func (m Model) loadPictures() (Model, tea.Cmd) {
-	if m.cl == nil || m.sid == "" {
+func (m Model) loadPictures(fullScan bool) (Model, tea.Cmd) {
+	if m.cl == nil || m.sid == "" || len(m.items) == 0 {
 		return m, nil
 	}
+	start := 0
+	if !fullScan {
+		start = len(m.items) - 1
+	}
 	var cmds []tea.Cmd
-	for _, it := range m.items {
+	for _, it := range m.items[start:] {
 		if it.kind != kAssistant || !strings.Contains(it.text, "![") {
 			continue
 		}

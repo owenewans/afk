@@ -63,8 +63,8 @@ type (
 		err error
 	}
 	notifMsg struct {
-		cl *rpc.Client
-		m  rpc.Msg
+		cl   *rpc.Client
+		list []rpc.Msg
 	}
 	closedMsg   struct{ cl *rpc.Client }
 	sessionsMsg []proto.SessionInfo
@@ -146,6 +146,7 @@ type Model struct {
 
 	// the session on screen
 	sid     string
+	early   []proto.EventNote
 	info    proto.SessionInfo
 	pick    struct{ provider, model string } // chosen before a session exists
 	running bool
@@ -157,9 +158,11 @@ type Model struct {
 	efforts  map[string][]string // "provider/model" -> thinking levels
 
 	pics         map[string]picture // see images.go
-	cellW, cellH int                // a cell in pixels, once the terminal told
-	freshIdx     int                // the message that is appearing
-	fresh        int                // ticks it still takes
+	picRev       int
+	rc           *renderCache
+	cellW, cellH int // a cell in pixels, once the terminal told
+	freshIdx     int // the message that is appearing
+	fresh        int // ticks it still takes
 }
 
 func New(o Options) Model {
@@ -179,6 +182,7 @@ func New(o Options) Model {
 	m := Model{
 		paths: o.Paths, cfg: o.Config, th: th, st: newStyles(th), ta: ta,
 		workIdx: -1, efforts: map[string][]string{}, pics: map[string]picture{},
+		rc: newRenderCache(),
 	}
 	if o.Config.AutoAttach {
 		m.conn = connecting
@@ -215,9 +219,19 @@ func (m Model) connectCmd() tea.Cmd {
 
 func listen(cl *rpc.Client) tea.Cmd {
 	return func() tea.Msg {
+		ch := cl.Notifications()
 		select {
-		case n := <-cl.Notifications():
-			return notifMsg{cl, n}
+		case first := <-ch:
+			list := []rpc.Msg{first}
+			for len(list) < 128 {
+				select {
+				case n := <-ch:
+					list = append(list, n)
+				default:
+					return notifMsg{cl: cl, list: list}
+				}
+			}
+			return notifMsg{cl: cl, list: list}
 		case <-cl.Closed():
 			return closedMsg{cl}
 		}
@@ -305,9 +319,13 @@ func (m Model) needsTick() bool {
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m, cmd := m.update(msg)
 	switch msg.(type) {
-	case notifMsg, attachedMsg, sentMsg:
+	case attachedMsg, sentMsg:
 		var load tea.Cmd
-		m, load = m.loadPictures()
+		m, load = m.loadPictures(true)
+		cmd = tea.Batch(cmd, load)
+	case notifMsg:
+		var load tea.Cmd
+		m, load = m.loadPictures(!m.running)
 		cmd = tea.Batch(cmd, load)
 	}
 	if lines := m.panelLines(); len(lines) > 0 {
@@ -343,6 +361,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 
 	case pictureMsg:
 		m.pics[msg.key] = picture{img: msg.img, failed: msg.img == nil}
+		m.picRev++
 		return m, nil
 
 	case connMsg:
@@ -368,7 +387,9 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		if msg.cl != m.cl {
 			return m, nil
 		}
-		m = m.onNotification(msg.m)
+		for _, n := range msg.list {
+			m = m.onNotification(n)
+		}
 		return m, listen(msg.cl)
 
 	case sessionsMsg:
@@ -420,8 +441,16 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		}
 		if msg.info != nil {
 			m.sid, m.info = msg.info.ID, *msg.info
-			m.items, m.workIdx = itemsFromMessages(msg.attach.Messages), -1
+			m.items = itemsFromMessages(msg.attach.Messages)
+			m.workIdx = lastWork(m.items)
 			m.mtr, m.mtrAt = msg.info.Meter, time.Now()
+			early := m.early
+			m.early = nil
+			for _, en := range early {
+				if en.Session == m.sid && en.Event.Type != "resync" {
+					m = m.applyEvent(en.Event)
+				}
+			}
 		}
 		return m, nil
 
@@ -474,7 +503,16 @@ func (m Model) onNotification(n rpc.Msg) Model {
 	switch n.Method {
 	case proto.NEvent:
 		var en proto.EventNote
-		if json.Unmarshal(n.Params, &en) != nil || en.Session != m.sid {
+		if json.Unmarshal(n.Params, &en) != nil {
+			return m
+		}
+		if m.sid == "" {
+			if len(m.early) < 256 {
+				m.early = append(m.early, en)
+			}
+			return m
+		}
+		if en.Session != m.sid {
 			return m
 		}
 		if en.Event.Type == "resync" && m.cl != nil {
@@ -520,7 +558,9 @@ func (m Model) onNotification(n rpc.Msg) Model {
 
 func (m Model) loadSession(res proto.AttachResult) Model {
 	clear(m.pics)
+	m.picRev++
 	m.fresh = 0
+	m.early = nil
 	m.sid, m.info = res.Info.ID, res.Info
 	m.items = itemsFromMessages(res.Messages)
 	m.workIdx = lastWork(m.items)
@@ -1215,7 +1255,7 @@ func (m Model) selectMenu(it menuItem) (Model, tea.Cmd) {
 			if m.sid != "" {
 				cmd = fire(m.cl, proto.MSessionDetach, nil)
 			}
-			m.sid, m.info, m.items, m.workIdx, m.running, m.mtr = "", proto.SessionInfo{}, nil, -1, false, agent.Meter{}
+			m.sid, m.early, m.info, m.items, m.workIdx, m.running, m.mtr, m.off = "", nil, proto.SessionInfo{}, nil, -1, false, agent.Meter{}, 0
 			return m, cmd
 		}
 		return m, call(m.cl, proto.MSessionAttach, proto.IDParams{ID: it.id},
