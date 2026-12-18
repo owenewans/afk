@@ -29,6 +29,7 @@ var copilotModels = []struct {
 	{"gemini-4-carbon", "Gemini 4 Carbon", 1000000, 64000, true, llm.APICopilot, []string{"low", "medium", "high"}},
 	{"gemini-4-hydrogen", "Gemini 4 Hydrogen", 1048576, 65536, true, llm.APICopilot, []string{"low", "medium", "high"}},
 	{"gemini-4-neon", "Gemini 4 Neon", 1048576, 65536, true, llm.APICopilot, []string{"low", "medium", "high"}},
+	{"gemini-4-helium", "Gemini 4 Helium", 1048576, 65536, true, llm.APICopilot, []string{"low", "medium", "high"}},
 	{"kimi-k3", "Kimi K3", 1048576, 131072, true, llm.APICopilot, []string{"low", "high", "max"}},
 	{"gpt-5.3-codex", "GPT-5.3-Codex", 400000, 128000, true, llm.APICopilotResponses, []string{"low", "medium", "high", "xhigh"}},
 	{"gpt-5.6-luna", "GPT-5.6 Luna", 1050000, 128000, true, llm.APICopilotResponses, []string{"low", "medium", "high", "xhigh", "max"}},

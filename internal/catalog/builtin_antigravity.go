@@ -29,6 +29,7 @@ func antigravityProvider() Provider {
 			g("gemini-4-carbon", "Gemini 4 Carbon", 1048576, 65536, lmh...),
 			g("gemini-4-hydrogen", "Gemini 4 Hydrogen", 1048576, 65536, "low", "medium", "high", "xhigh"),
 			g("gemini-4-neon", "Gemini 4 Neon", 1048576, 65536, "low", "medium", "high", "xhigh"),
+			g("gemini-4-helium", "Gemini 4 Helium", 1048576, 65536, "low", "medium", "high", "xhigh"),
 		},
 	}
 }
