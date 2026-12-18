@@ -3413,6 +3413,78 @@ $("composer").onclick = (ev) => {
 };
 $("reconnect").onclick = () => connect(true);
 
+if (appMode || native) {
+  document.addEventListener("contextmenu", (ev) => {
+    if (ev.defaultPrevented) return;
+    ev.preventDefault();
+    const target = ev.target instanceof Element ? ev.target : null;
+    const ed = target ? target.closest("input, textarea") : null;
+    const link = target ? target.closest("a[href]") : null;
+    const rows = [];
+
+    if (ed && !ed.disabled) {
+      const a = ed.selectionStart ?? 0, b = ed.selectionEnd ?? 0;
+      const sel = ed.value.slice(a, b);
+      if (sel && !ed.readOnly) {
+        rows.push(menuRow("", "Cut", () => {
+          pop.close();
+          copyText(sel);
+          ed.focus();
+          ed.setRangeText("", a, b, "start");
+          ed.dispatchEvent(new Event("input", { bubbles: true }));
+        }));
+      }
+      if (sel) {
+        rows.push(menuRow("copy", "Copy", () => { pop.close(); copyText(sel); ed.focus(); }));
+      }
+      if (!ed.readOnly) {
+        rows.push(menuRow("", "Paste", async () => {
+          pop.close();
+          ed.focus();
+          try {
+            const text = await navigator.clipboard.readText();
+            if (!text) return;
+            ed.setRangeText(text, a, b, "end");
+            ed.dispatchEvent(new Event("input", { bubbles: true }));
+          } catch {}
+        }));
+      }
+      if (ed.value) {
+        rows.push(menuRow("", "Select all", () => { pop.close(); ed.focus(); ed.select(); }));
+      }
+    } else {
+      const sel = (window.getSelection()?.toString() || "");
+      if (sel) {
+        rows.push(menuRow("copy", "Copy", () => { pop.close(); copyText(sel); }));
+      }
+      if (link && /^https?:\/\//i.test(link.href)) {
+        const href = link.href;
+        rows.push(menuRow("globe", "Open link", () => { pop.close(); openLink(href); }));
+        rows.push(menuRow("copy", "Copy link", () => { pop.close(); copyText(href); }));
+      }
+    }
+
+    if (!rows.length) {
+      if (pop.kind === "ctx") pop.close();
+      return;
+    }
+    pop.open("ctx", null, "menu-pad menu-w-sm", "");
+    pop.point = { x: ev.clientX, y: ev.clientY };
+    pop.box.append(...rows);
+    pop.position();
+  });
+
+  window.addEventListener("keydown", (ev) => {
+    const mod = ev.ctrlKey || ev.metaKey;
+    if (mod && !ev.altKey && !ev.shiftKey && (ev.code === "KeyS" || ev.code === "KeyP" || ev.code === "KeyU")) {
+      ev.preventDefault();
+    } else if (ev.altKey && !mod && (ev.key === "ArrowLeft" || ev.key === "ArrowRight")) {
+      ev.preventDefault();
+    }
+  });
+}
+
+
 window.addEventListener("focus", () => {
   if (state.sid && !state.running) markSeen(state.sid);
 });
