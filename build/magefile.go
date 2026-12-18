@@ -78,7 +78,7 @@ func Apk() error {
 	steps := [][]string{
 		{filepath.Join(tools, "aapt2"), "compile", "--dir", "../android/res", "-o", res},
 		{filepath.Join(tools, "aapt2"), "link", "-o", raw, "-I", jar, "--manifest", "../android/AndroidManifest.xml",
-			"--min-sdk-version", "26", "--target-sdk-version", "35", "--version-code", "3", "--version-name", "0.1.2", res},
+			"--min-sdk-version", "26", "--target-sdk-version", "35", "--version-code", "4", "--version-name", "0.1.2", res},
 		append([]string{"javac", "-nowarn", "-encoding", "utf-8", "-source", "11", "-target", "11", "-classpath", jar + ":" + lib, "-d", filepath.Join(out, "classes")}, sources...),
 		{"jar", "cf", filepath.Join(out, "app.jar"), "-C", filepath.Join(out, "classes"), "."},
 		{filepath.Join(tools, "d8"), "--release", "--min-api", "26", "--lib", jar, "--output", out, filepath.Join(out, "app.jar"), lib},

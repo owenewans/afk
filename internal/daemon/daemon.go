@@ -242,9 +242,9 @@ func (d *Daemon) seen(id string) error {
 		return nil
 	}
 	l.meta.Unseen = false
-	m := l.meta
+	err := d.writeMeta(id, l.meta)
 	l.mu.Unlock()
-	if err := d.writeMeta(id, m); err != nil {
+	if err != nil {
 		return err
 	}
 	d.broadcast(l.info(id))
@@ -273,9 +273,9 @@ func (d *Daemon) pin(id string, pinned bool) error {
 	d.mu.Unlock()
 	l.mu.Lock()
 	l.meta.Pinned = pinned
-	m := l.meta
+	err := d.writeMeta(id, l.meta)
 	l.mu.Unlock()
-	if err := d.writeMeta(id, m); err != nil {
+	if err != nil {
 		return err
 	}
 	d.broadcast(l.info(id))
@@ -295,9 +295,8 @@ func (d *Daemon) watch(id string, l *live) {
 			l.mu.Lock()
 			l.meta.Updated = time.Now()
 			l.meta.Unseen = false
-			m := l.meta
+			d.writeMeta(id, l.meta)
 			l.mu.Unlock()
-			d.writeMeta(id, m)
 			if !plain {
 				d.broadcast(l.info(id))
 			}
@@ -312,9 +311,8 @@ func (d *Daemon) watch(id string, l *live) {
 			l.meta.Unseen = true
 		}
 		needName := l.meta.Name == ""
-		m := l.meta
+		d.writeMeta(id, l.meta)
 		l.mu.Unlock()
-		d.writeMeta(id, m)
 		if plain {
 			continue
 		}
@@ -340,9 +338,8 @@ func (d *Daemon) broadcast(info proto.SessionInfo) {
 func (d *Daemon) setName(id string, l *live, name, icon string) {
 	l.mu.Lock()
 	l.meta.Name, l.meta.Icon = name, icon
-	m := l.meta
+	d.writeMeta(id, l.meta)
 	l.mu.Unlock()
-	d.writeMeta(id, m)
 	d.broadcast(l.info(id))
 }
 
@@ -564,9 +561,8 @@ func (d *Daemon) Handle(p *rpc.Peer, method string, raw json.RawMessage) (any, e
 		l.s.SetModel(model)
 		l.mu.Lock()
 		l.meta.Provider, l.meta.Model = a.Provider, a.Model
-		m := l.meta
+		d.writeMeta(a.ID, l.meta)
 		l.mu.Unlock()
-		d.writeMeta(a.ID, m)
 		return nil, nil
 
 	case proto.MSetThinking:
@@ -581,9 +577,8 @@ func (d *Daemon) Handle(p *rpc.Peer, method string, raw json.RawMessage) (any, e
 		l.s.SetThinking(llm.Level(a.Level))
 		l.mu.Lock()
 		l.meta.Thinking = a.Level
-		m := l.meta
+		d.writeMeta(a.ID, l.meta)
 		l.mu.Unlock()
-		d.writeMeta(a.ID, m)
 		return nil, nil
 
 	case proto.MModels:

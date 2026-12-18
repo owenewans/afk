@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/coder/websocket"
 
@@ -97,7 +98,7 @@ func Handler(p config.Paths, token string) http.Handler {
 			return
 		}
 		defer ws.CloseNow()
-		ws.SetReadLimit(16 << 20)
+		ws.SetReadLimit(32 << 20)
 		c, err := Dial(p)
 		if err != nil {
 			ws.Close(websocket.StatusTryAgainLater, "afkd is not running")
@@ -107,9 +108,33 @@ func Handler(p config.Paths, token string) http.Handler {
 
 		ctx, cancel := context.WithCancel(r.Context())
 		defer cancel()
+		// Keep mobile Wi-Fi/NAT tunnels alive and detect half-open dead sockets quickly.
+		go func() {
+			t := time.NewTicker(20 * time.Second)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					pctx, pcancel := context.WithTimeout(ctx, 10*time.Second)
+					err := ws.Ping(pctx)
+					pcancel()
+					if err != nil {
+						cancel()
+						return
+					}
+				}
+			}
+		}()
 		go func() {
 			defer cancel()
-			Lines(c, func(b []byte) error { return ws.Write(ctx, websocket.MessageText, b) })
+			Lines(c, func(b []byte) error {
+				wctx, wcancel := context.WithTimeout(ctx, 30*time.Second)
+				err := ws.Write(wctx, websocket.MessageText, b)
+				wcancel()
+				return err
+			})
 		}()
 		go func() {
 			defer cancel()

@@ -170,15 +170,18 @@ func (s *Server) startLocked() (err error) {
 	if err != nil {
 		return err
 	}
-	ln, err := tls.Listen("tcp", ":"+strconv.Itoa(s.Port), &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12})
+	lc := net.ListenConfig{KeepAlive: 15 * time.Second}
+	rawLn, err := lc.Listen(context.Background(), "tcp", ":"+strconv.Itoa(s.Port))
 	if err != nil {
 		return fmt.Errorf("port %d: %w", s.Port, err)
 	}
+	ln := tls.NewListener(rawLn, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12})
 	// websockets are hijacked and outlive Close, so they hang off this context
 	ctx, cancel := context.WithCancel(context.Background())
 	srv := &http.Server{
 		Handler:           gui.Handler(s.Paths, token),
 		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}
 	go srv.Serve(ln)

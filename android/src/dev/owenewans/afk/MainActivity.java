@@ -4,22 +4,23 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
-import android.content.res.ColorStateList;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
-import android.widget.ImageView;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -30,6 +31,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -47,7 +49,11 @@ public class MainActivity extends Activity {
     private TextView message;
     private Button retry;
     private boolean failed;
+    private boolean loaded;
+    private int loadSeq;
     private ValueCallback<Uri[]> picking;
+    private ConnectivityManager cm;
+    private ConnectivityManager.NetworkCallback netCallback;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -84,9 +90,11 @@ public class MainActivity extends Activity {
 
         web = new WebView(this);
         web.setBackgroundColor(GROUND);
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         web.addJavascriptInterface(new Object() {
@@ -103,6 +111,12 @@ public class MainActivity extends Activity {
             @JavascriptInterface
             public void theme(boolean dark, int r, int g, int b) {
                 runOnUiThread(() -> paint(dark, Color.rgb(r, g, b)));
+            }
+
+            @JavascriptInterface
+            public void resetProxy() {
+                Proxy p = Proxy.getIfRunning();
+                if (p != null) p.resetAll();
             }
         }, "afkAndroid");
         web.setWebChromeClient(new WebChromeClient() {
@@ -137,13 +151,15 @@ public class MainActivity extends Activity {
             public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError error) {
                 if (req.isForMainFrame()) {
                     failed = true;
+                    loaded = false;
                     show("No connection");
                 }
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                if (!failed && url.startsWith("http://127.0.0.1")) {
+                if (!failed && url != null && url.startsWith("http://127.0.0.1")) {
+                    loaded = true;
                     panel.setVisibility(View.GONE);
                     web.setVisibility(View.VISIBLE);
                 }
@@ -174,7 +190,11 @@ public class MainActivity extends Activity {
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.VERTICAL);
         retry = button("Reconnect", Color.rgb(38, 38, 38), Color.rgb(236, 236, 236));
-        retry.setOnClickListener(v -> open());
+        retry.setOnClickListener(v -> {
+            Proxy p = Proxy.getIfRunning();
+            if (p != null) p.resetAll();
+            open();
+        });
         buttons.addView(retry, buttonParams());
         Button scan = button("Scan code", Color.rgb(236, 236, 236), GROUND);
         scan.setOnClickListener(v -> scan());
@@ -183,8 +203,71 @@ public class MainActivity extends Activity {
         root.addView(panel, new FrameLayout.LayoutParams(-1, -1));
 
         setContentView(root);
+        watchNetwork();
         open();
         fromIntent(getIntent());
+    }
+
+    private void watchNetwork() {
+        try {
+            cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return;
+            netCallback = new ConnectivityManager.NetworkCallback() {
+                @Override
+                public void onAvailable(Network network) {
+                    Proxy p = Proxy.getIfRunning();
+                    if (p != null) p.resetNetwork();
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        if (panel.getVisibility() == View.VISIBLE && failed && prefs().contains("t")) {
+                            open();
+                        } else if (loaded) {
+                            web.evaluateJavascript("window.afkResume && afkResume()", null);
+                        }
+                    });
+                }
+
+                @Override
+                public void onLost(Network network) {
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed() || !loaded) return;
+                        web.evaluateJavascript("window.afkOffline && afkOffline()", null);
+                    });
+                }
+            };
+            cm.registerDefaultNetworkCallback(netCallback);
+        } catch (Exception ignored) {
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        web.onResume();
+        web.resumeTimers();
+        SharedPreferences p = prefs();
+        if (p.contains("t")) {
+            try {
+                Proxy.get().target(p.getString("h", ""), p.getInt("p", 7718), p.getString("f", ""));
+            } catch (Exception ignored) {
+            }
+            if (panel.getVisibility() == View.VISIBLE && failed) {
+                open();
+            } else if (loaded) {
+                web.evaluateJavascript("window.afkResume && afkResume()", null);
+            }
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (cm != null && netCallback != null) {
+            try {
+                cm.unregisterNetworkCallback(netCallback);
+            } catch (Exception ignored) {
+            }
+        }
+        super.onDestroy();
     }
 
     private int dp(int n) {
@@ -282,9 +365,11 @@ public class MainActivity extends Activity {
             return;
         }
         failed = false;
+        loaded = false;
         panel.setVisibility(View.GONE);
         web.setVisibility(View.VISIBLE);
-        web.loadUrl("http://127.0.0.1:" + Proxy.PORT + "/#token=" + p.getString("t", ""));
+        web.stopLoading();
+        web.loadUrl("http://127.0.0.1:" + Proxy.PORT + "/?v=" + (++loadSeq) + "#token=" + p.getString("t", ""));
     }
 
     private void scan() {
@@ -346,6 +431,7 @@ public class MainActivity extends Activity {
             return;
         }
         prefs().edit().putString("h", h).putInt("p", port).putString("t", t).putString("f", f).apply();
+        loaded = false;
         web.loadUrl("about:blank");
         web.postDelayed(this::open, 150);
     }

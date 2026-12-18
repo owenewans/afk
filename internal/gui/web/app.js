@@ -222,15 +222,32 @@ const rpc = {
   waiting: new Map(),
   send: null,
   close: null,
-  call(method, params) {
+  call(method, params, timeoutMs) {
     if (!this.send) return Promise.reject(new Error("connection closed"));
     const id = this.next++;
     return new Promise((ok, fail) => {
-      this.waiting.set(id, { ok, fail });
-      this.send(JSON.stringify({ id, method, params }));
+      let timer = 0;
+      const done = (fn, v) => {
+        if (timer) clearTimeout(timer);
+        fn(v);
+      };
+      this.waiting.set(id, { ok: (v) => done(ok, v), fail: (e) => done(fail, e) });
+      if (timeoutMs > 0) {
+        timer = setTimeout(() => {
+          if (!this.waiting.delete(id)) return;
+          fail(new Error("request timed out"));
+        }, timeoutMs);
+      }
+      try {
+        this.send(JSON.stringify({ id, method, params }));
+      } catch (e) {
+        this.waiting.delete(id);
+        done(fail, e);
+      }
     });
   },
   receive(line) {
+    lastRx = Date.now();
     const m = JSON.parse(line);
     if (m.id && !m.method) {
       const w = this.waiting.get(m.id);
@@ -253,12 +270,29 @@ function token() {
   const m = location.hash.match(/token=([0-9a-f]+)/);
   if (m) {
     localStorage.setItem("afk-token", m[1]);
-    history.replaceState(null, "", location.pathname + location.search);
+    history.replaceState(null, "", location.pathname + (appMode ? "?app=1" : ""));
   }
   return localStorage.getItem("afk-token") || "";
 }
 
-let nativeGen = 0;
+let nativeGen = 0, wsGen = 0, activeWs = null, lastRx = 0, hiddenAt = 0;
+let hadConnected = false, reconnTimer = 0, reconnAttempt = 0, offlineTimer = 0, probing = false;
+
+function clearTimers() {
+  if (reconnTimer) { clearTimeout(reconnTimer); reconnTimer = 0; }
+  if (offlineTimer) { clearTimeout(offlineTimer); offlineTimer = 0; }
+}
+
+function closeActiveWs() {
+  const ws = activeWs;
+  activeWs = null;
+  wsGen++;
+  if (ws) {
+    ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
+    try { ws.close(); } catch {}
+  }
+}
+
 function open() {
   if (native) {
     return window.go.main.App.Connect().then((gen) => {
@@ -266,50 +300,185 @@ function open() {
       rpc.send = (line) => window.go.main.App.Send(line);
     });
   }
+  closeActiveWs();
+  const gen = wsGen;
   return new Promise((ok, fail) => {
     const scheme = location.protocol === "https:" ? "wss://" : "ws://";
     const ws = new WebSocket(scheme + location.host + "/ws?token=" + encodeURIComponent(token()));
+    activeWs = ws;
+    let settled = false;
+    const dialTimer = setTimeout(() => {
+      if (settled || gen !== wsGen) return;
+      settled = true;
+      closeActiveWs();
+      fail(new Error("connection timed out"));
+    }, 6000);
     ws.onopen = () => {
-      rpc.send = (line) => ws.send(line);
-      rpc.close = () => ws.close();
+      if (gen !== wsGen) { try { ws.close(); } catch {} return; }
+      clearTimeout(dialTimer);
+      settled = true;
+      lastRx = Date.now();
+      rpc.send = (line) => {
+        if (gen !== wsGen || ws.readyState !== WebSocket.OPEN) throw new Error("connection closed");
+        ws.send(line);
+      };
+      rpc.close = () => {
+        if (gen === wsGen) closeActiveWs();
+      };
       ok();
     };
-    ws.onmessage = (e) => rpc.receive(e.data);
-    ws.onclose = () => {
-      fail(new Error("connection closed"));
-      if (rpc.close) lost();
+    ws.onmessage = (e) => {
+      if (gen !== wsGen) return;
+      rpc.receive(e.data);
     };
+    ws.onclose = () => {
+      if (gen !== wsGen) return;
+      clearTimeout(dialTimer);
+      activeWs = null;
+      if (!settled) {
+        settled = true;
+        fail(new Error("connection closed"));
+      } else if (rpc.send) {
+        lost();
+      }
+    };
+    ws.onerror = () => {};
   });
 }
 
-function lost() {
+function scheduleReconnect(immediate) {
+  if (native || document.hidden || reconnTimer || connecting) return;
+  const delay = immediate ? 150 : Math.min(8000, Math.round(450 * Math.pow(1.6, Math.min(reconnAttempt, 7))));
+  reconnAttempt++;
+  reconnTimer = setTimeout(() => {
+    reconnTimer = 0;
+    if (!document.hidden && !rpc.send) connect();
+  }, delay);
+}
+
+function lost(immediate) {
+  closeActiveWs();
   rpc.dropped();
   state.running = false;
-  $("offline").hidden = false;
+  if (native) {
+    $("offline").hidden = false;
+    return;
+  }
+  // Brief mobile Wi-Fi drops recover silently before showing the blocking overlay.
+  if (hadConnected && !document.hidden) {
+    if (!offlineTimer && $("offline").hidden) {
+      offlineTimer = setTimeout(() => {
+        offlineTimer = 0;
+        if (!rpc.send) $("offline").hidden = false;
+      }, 2500);
+    }
+  } else {
+    $("offline").hidden = false;
+  }
+  scheduleReconnect(!!immediate);
 }
 
 let connecting = false;
-async function connect() {
+async function connect(manual) {
   if (connecting) return;
+  if (manual) {
+    clearTimers();
+    reconnAttempt = 0;
+    if (window.afkAndroid?.resetProxy) {
+      try { window.afkAndroid.resetProxy(); } catch {}
+    }
+  }
   connecting = true;
   const b = $("reconnect");
   b.textContent = "Connecting…";
   try {
     await open();
-    state.cfg = await rpc.call("config.get");
+    state.cfg = await rpc.call("config.get", undefined, 8000);
     await systemTheme();
     applyTheme(state.cfg.Theme);
-    state.sessions = (await rpc.call("session.list")) || [];
+    state.sessions = (await rpc.call("session.list", undefined, 8000)) || [];
     loadNames();
-    if (state.sid) await attach(state.sid);
+    if (state.sid) await attach(state.sid, hadConnected);
+    hadConnected = true;
+    reconnAttempt = 0;
+    clearTimers();
     $("offline").hidden = true;
     draw();
     renderSessions();
   } catch {
-    $("offline").hidden = false;
+    if (!native) closeActiveWs();
+    rpc.dropped();
+    if (manual || !hadConnected || reconnAttempt >= 2) {
+      if (offlineTimer) { clearTimeout(offlineTimer); offlineTimer = 0; }
+      $("offline").hidden = false;
+    }
+    if (!native) scheduleReconnect(false);
   }
   b.textContent = "Reconnect";
   connecting = false;
+}
+
+// Verify an existing WebSocket is truly alive after sleep/network change, or reconnect at once.
+function probeAlive(refreshSessions) {
+  if (native || probing || connecting) return;
+  if (!rpc.send) {
+    clearTimers();
+    reconnAttempt = 0;
+    connect();
+    return;
+  }
+  probing = true;
+  rpc.call("ping", undefined, 2500).then(() => {
+    probing = false;
+    if (refreshSessions && rpc.send) {
+      rpc.call("session.list", undefined, 6000).then((list) => {
+        if (!list) return;
+        state.sessions = list;
+        sortSessions();
+        renderSessions();
+        if (state.sid) {
+          const cur = list.find((x) => x.id === state.sid);
+          if (cur && cur.running !== state.running) attach(state.sid, true).catch(() => {});
+        }
+      }, () => {});
+    }
+  }, () => {
+    probing = false;
+    if (rpc.send) lost(true);
+    else {
+      clearTimers();
+      reconnAttempt = 0;
+      connect();
+    }
+  });
+}
+
+window.afkResume = () => {
+  if (native) return;
+  const away = hiddenAt ? Date.now() - hiddenAt : 0;
+  hiddenAt = 0;
+  probeAlive(away > 4000);
+};
+window.afkOffline = () => {
+  if (native) return;
+  reconnAttempt = 0;
+};
+
+if (!native) {
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      hiddenAt = Date.now();
+      if (reconnTimer) { clearTimeout(reconnTimer); reconnTimer = 0; }
+    } else {
+      window.afkResume();
+    }
+  });
+  window.addEventListener("online", () => window.afkResume());
+  window.addEventListener("pageshow", (ev) => { if (ev.persisted) window.afkResume(); });
+  // Client-side idle heartbeat detects half-open mobile sockets before the user hits Send.
+  setInterval(() => {
+    if (!document.hidden && rpc.send && !connecting && Date.now() - lastRx > 22000) probeAlive(false);
+  }, 15000);
 }
 
 // ---- State & Event Stream ---------------------------------------------------
@@ -565,8 +734,11 @@ function onNotification(method, p) {
 
 let want = null, flight = null, early = [];
 
-function attach(id) {
+let wantKeepScroll = false;
+
+function attach(id, keepScroll) {
   want = id;
+  wantKeepScroll = !!keepScroll;
   state.sid = id;
   renderSessions();
   if (!flight) flight = pump().finally(() => { flight = null; });
@@ -576,10 +748,13 @@ function attach(id) {
 async function pump() {
   while (want) {
     const id = want;
+    const keepScroll = wantKeepScroll && state.info && state.info.id === id;
+    wantKeepScroll = false;
+    const wasStick = stick, prevTop = scroller.scrollTop;
     early = [];
     let res;
     try {
-      res = await rpc.call("session.attach", { id });
+      res = await rpc.call("session.attach", { id }, 12000);
     } catch (e) {
       if (want !== id) continue;
       want = null;
@@ -603,7 +778,8 @@ async function pump() {
     if (!state.running && !document.hidden) markSeen(id);
     draw();
     renderSessions();
-    scrollToEnd();
+    if (!keepScroll || wasStick) scrollToEnd();
+    else requestAnimationFrame(() => { scroller.scrollTop = lastTop = prevTop; });
   }
 }
 
@@ -3235,7 +3411,7 @@ $("composer").onsubmit = (ev) => {
 $("composer").onclick = (ev) => {
   if ((ev.target === $("composer") || ev.target.classList.contains("composer-editor")) && !input.hidden) input.focus();
 };
-$("reconnect").onclick = connect;
+$("reconnect").onclick = () => connect(true);
 
 window.addEventListener("focus", () => {
   if (state.sid && !state.running) markSeen(state.sid);
