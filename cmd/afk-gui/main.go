@@ -656,6 +656,9 @@ func main() {
 			sid = arg
 		}
 	}
+	if bin := chromiumPath(); bin != "" {
+		os.Exit(runChromium(bin, sid, selfTest))
+	}
 	app = &App{
 		paths:    config.NewPaths(),
 		assets:   gui.Assets(),

@@ -25,12 +25,13 @@ type Config struct {
 	Model    llm.Model
 	Thinking llm.Level
 	Drivers  map[string]llm.Driver
-	Auth     func(ctx context.Context) (llm.Auth, error)
+	Auth     func(ctx context.Context, provider string) (llm.Auth, error)
 	Notes    string // index of notes, appended to the system prompt
 
-	NudgePct  int // tell the model to compact
-	StopPct   int // stop the loop
-	MaxTokens int // absolute context cap in tokens, 0 = window only
+	NudgePct  int  // tell the model to compact
+	StopPct   int  // stop the loop
+	MaxTokens int  // absolute context cap in tokens, 0 = window only
+	NoTools   bool // answer in text only: the model gets no bash
 }
 
 // Event is what a client sees of a running session.
@@ -320,11 +321,15 @@ func (s *Session) call(ctx context.Context) llm.Message {
 	if drv == nil {
 		return fail(fmt.Errorf("no driver for api %q", model.API))
 	}
-	auth, err := s.cfg.Auth(ctx)
+	auth, err := s.cfg.Auth(ctx, model.Provider)
 	if err != nil {
 		return fail(err)
 	}
-	req := llm.Request{System: s.System(), Messages: s.Messages(), Tools: []llm.ToolSpec{bashSpecForModel()}, Thinking: thinking, SessionID: s.ID}
+	tools := []llm.ToolSpec{bashSpecForModel()}
+	if s.cfg.NoTools {
+		tools = nil
+	}
+	req := llm.Request{System: s.System(), Messages: s.Messages(), Tools: tools, Thinking: thinking, SessionID: s.ID}
 
 	var sawText, sawThinking bool
 	for ev := range drv.Stream(ctx, model, auth, req) {

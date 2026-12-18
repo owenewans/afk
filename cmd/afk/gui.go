@@ -16,7 +16,10 @@ import (
 )
 
 // window opens the native window and returns; the window outlives the shell.
-func window() error {
+func window(args []string) error {
+	fs := flag.NewFlagSet("gui", flag.ExitOnError)
+	session := fs.String("session", "", "open this session")
+	fs.Parse(args)
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -27,7 +30,7 @@ func window() error {
 			return errors.New("afk-gui is not built: go tool mage -d build")
 		}
 	}
-	cmd := exec.Command(bin)
+	cmd := exec.Command(bin, *session)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	return cmd.Start()
 }

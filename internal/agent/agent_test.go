@@ -64,7 +64,7 @@ func newSession(t *testing.T, steps ...func(llm.Request) llm.Message) (*Session,
 		Dir: t.TempDir(), Workdir: t.TempDir(),
 		Model:    llm.Model{ID: "fake", Provider: "t", API: "fake", Window: 10_000, Price: llm.Price{Input: 1, Output: 2}},
 		Drivers:  map[string]llm.Driver{"fake": fake},
-		Auth:     func(context.Context) (llm.Auth, error) { return llm.Auth{}, nil },
+		Auth:     func(context.Context, string) (llm.Auth, error) { return llm.Auth{}, nil },
 		NudgePct: 80, StopPct: 95,
 	}
 	s, err := Open(cfg, "t1")

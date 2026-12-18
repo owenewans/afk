@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -39,6 +38,8 @@ type Meta struct {
 	Created   time.Time   `json:"created"`
 	Updated   time.Time   `json:"updated"`
 	LastMeter agent.Meter `json:"last_meter"`
+	Plain     bool        `json:"plain,omitempty"` // no tools, not listed, not named
+	Pinned    bool        `json:"pinned,omitempty"`
 }
 
 type live struct {
@@ -98,19 +99,18 @@ func (d *Daemon) agentConfig(id string, m Meta) (agent.Config, error) {
 	if err != nil {
 		return agent.Config{}, err
 	}
-	prov := m.Provider
-	var env []string
-	if p := d.Cat.Provider(prov); p != nil {
-		env = p.Env
-	}
 	return agent.Config{
 		Dir: d.Paths.Sessions(), Workdir: m.Workdir, Socket: d.Paths.Socket(),
 		Model: model, Thinking: llm.Level(m.Thinking), Drivers: d.Drivers,
-		Auth: func(ctx context.Context) (llm.Auth, error) {
-			a, err := d.Store.Resolve(ctx, m.Provider, env)
-			return a, err
+		Auth: func(ctx context.Context, provider string) (llm.Auth, error) {
+			var env []string
+			if p := d.Cat.Provider(provider); p != nil {
+				env = p.Env
+			}
+			return d.Store.Resolve(ctx, provider, env)
 		},
 		Notes:    notes.Index(notes.Find(d.Paths.Home, m.Workdir)),
+		NoTools:  m.Plain,
 		NudgePct: d.Cfg.Context.NudgePct, StopPct: d.Cfg.Context.StopPct, MaxTokens: d.Cfg.Context.MaxTokens,
 	}, nil
 }
@@ -148,6 +148,7 @@ func (l *live) info(id string) proto.SessionInfo {
 	}
 	return proto.SessionInfo{
 		ID: id, Name: l.meta.Name, Icon: l.meta.Icon, Workdir: l.meta.Workdir, Running: l.s != nil && l.s.Running(), Naming: l.naming,
+		Pinned:  l.meta.Pinned,
 		Updated: l.meta.Updated.Unix(), Provider: l.meta.Provider, Model: l.meta.Model, Thinking: l.meta.Thinking, Meter: mt,
 	}
 }
@@ -173,7 +174,7 @@ func (d *Daemon) newSession(p proto.NewParams) (proto.SessionInfo, error) {
 	if wd == "" {
 		wd, _ = os.UserHomeDir()
 	}
-	m := Meta{Workdir: wd, Provider: provider, Model: model, Thinking: d.Cfg.Thinking, Created: time.Now(), Updated: time.Now()}
+	m := Meta{Workdir: wd, Provider: provider, Model: model, Thinking: d.Cfg.Thinking, Created: time.Now(), Updated: time.Now(), Plain: p.Plain}
 	id := newID()
 	if err := d.writeMeta(id, m); err != nil {
 		return proto.SessionInfo{}, err
@@ -202,17 +203,65 @@ func (d *Daemon) list() []proto.SessionInfo {
 			}
 			l = &live{meta: m}
 		}
+		if l.meta.Plain {
+			continue
+		}
 		out = append(out, l.info(e.Name()))
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Updated > out[j].Updated })
+	proto.SortSessions(out)
 	return out
 }
 
-// watch reacts to a session going idle: save state, name it, tell everyone.
+// pin changes a session's pin without opening it: a session that is not
+// loaded has only its meta.json touched.
+func (d *Daemon) pin(id string, pinned bool) error {
+	d.mu.Lock()
+	l := d.live[id]
+	if l == nil {
+		m, err := d.readMeta(id)
+		if err != nil {
+			d.mu.Unlock()
+			return fmt.Errorf("no such session %q", id)
+		}
+		m.Pinned = pinned
+		err = d.writeMeta(id, m)
+		d.mu.Unlock()
+		if err == nil {
+			d.broadcast((&live{meta: m}).info(id))
+		}
+		return err
+	}
+	d.mu.Unlock()
+	l.mu.Lock()
+	l.meta.Pinned = pinned
+	m := l.meta
+	l.mu.Unlock()
+	if err := d.writeMeta(id, m); err != nil {
+		return err
+	}
+	d.broadcast(l.info(id))
+	return nil
+}
+
+// watch tells everyone when a session starts a turn, and when it goes idle
+// saves its state and names it.
 func (d *Daemon) watch(id string, l *live) {
 	ch, unsub := l.s.Subscribe()
 	defer unsub()
+	l.mu.Lock()
+	plain := l.meta.Plain // nobody lists it, so nobody hears about it either
+	l.mu.Unlock()
 	for ev := range ch {
+		if ev.Type == "user" { // a new turn is activity: the session moves up
+			l.mu.Lock()
+			l.meta.Updated = time.Now()
+			m := l.meta
+			l.mu.Unlock()
+			d.writeMeta(id, m)
+			if !plain {
+				d.broadcast(l.info(id))
+			}
+		}
 		if ev.Type != "idle" {
 			continue
 		}
@@ -223,6 +272,9 @@ func (d *Daemon) watch(id string, l *live) {
 		m := l.meta
 		l.mu.Unlock()
 		d.writeMeta(id, m)
+		if plain {
+			continue
+		}
 		d.broadcast(l.info(id))
 		if needName {
 			go d.autoName(id, l)
@@ -426,6 +478,13 @@ func (d *Daemon) Handle(p *rpc.Peer, method string, raw json.RawMessage) (any, e
 		}
 		d.setName(a.ID, l, a.Name, a.Icon)
 		return nil, nil
+
+	case proto.MPin:
+		a, err := decode[proto.PinParams](raw)
+		if err != nil {
+			return nil, err
+		}
+		return nil, d.pin(a.ID, a.Pinned)
 
 	case proto.MRegen:
 		a, err := decode[proto.IDParams](raw)

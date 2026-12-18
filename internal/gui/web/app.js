@@ -70,6 +70,7 @@ const icons = {
   magnify: '<svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7.25" stroke="currentColor" stroke-width="1.5"/><path d="M16.5 16.5L20.5 20.5" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
   stop: '<svg viewBox="0 0 24 24" fill="none"><rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor"/></svg>',
+  pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M5 17h14v-1.8a2 2 0 0 0-1.1-1.8l-1.8-.9A2 2 0 0 1 15 10.8V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2Z"/></svg>',
   refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6L20 8.5"/><path d="M20 3.5v5h-5"/></svg>',
   brain: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5a3 3 0 0 0-6 .5A3.5 3.5 0 0 0 4 12a3.5 3.5 0 0 0 3 5.5A2.6 2.6 0 0 0 12 19zM12 5a3 3 0 0 1 6 .5 3.5 3.5 0 0 1 2 6.5 3.5 3.5 0 0 1-3 5.5A2.6 2.6 0 0 1 12 19z"/></svg>',
   compact: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14M5 20h14M12 7v4M12 17v-4M9 9l3 3 3-3M9 15l3-3 3 3"/></svg>',
@@ -212,6 +213,8 @@ $("side-resize").addEventListener("mousedown", (ev) => {
 
 // ---- Connection -------------------------------------------------------------
 
+// appMode: the desktop window, which is Chromium showing what afk-gui serves
+const appMode = new URLSearchParams(location.search).has("app");
 const native = location.protocol === "afk:" || location.protocol === "wails:" || location.hostname === "wails.localhost" || !!(window.go && window.go.main);
 
 const rpc = {
@@ -250,7 +253,7 @@ function token() {
   const m = location.hash.match(/token=([0-9a-f]+)/);
   if (m) {
     localStorage.setItem("afk-token", m[1]);
-    history.replaceState(null, "", location.pathname);
+    history.replaceState(null, "", location.pathname + location.search);
   }
   return localStorage.getItem("afk-token") || "";
 }
@@ -451,6 +454,7 @@ function applyEvent(e) {
       state.running = true;
       touch(w);
       scrollToEnd();
+      sessionActive(state.sid, true);
       break;
     case "thinking": {
       if (!w) break;
@@ -502,6 +506,7 @@ function applyEvent(e) {
       break;
     case "idle":
       state.running = false;
+      sessionActive(state.sid, false);
       if (w) for (const k of w.kids) if (k.streaming) k.streaming = false;
       retryPictures();
       if (w && w.start > 0) w.secs = (Date.now() - w.start) / 1000;
@@ -527,7 +532,7 @@ function onNotification(method, p) {
     const i = state.sessions.findIndex((s) => s.id === p.id);
     if (i < 0) state.sessions.unshift(p);
     else state.sessions[i] = p;
-    state.sessions.sort((a, b) => b.updated - a.updated);
+    sortSessions();
     if (p.id === state.sid && state.info) {
       state.info.name = p.name;
       state.info.icon = p.icon;
@@ -2166,6 +2171,41 @@ function regen(id) {
 let renaming = "";
 let titleRenaming = false;
 
+// The list's order is afkd's: sessions at work first, then the pinned ones,
+// then the rest, the latest first in each.
+function sortSessions() {
+  const rank = (s) => (s.running ? 0 : s.pinned ? 1 : 2);
+  state.sessions.sort((a, b) => rank(a) - rank(b) || b.updated - a.updated);
+}
+
+// sessionActive marks the session on screen as working or done as soon as
+// its events say so; afkd's notice follows with the same.
+function sessionActive(id, running) {
+  const s = state.sessions.find((x) => x.id === id);
+  if (!s || s.running === running) return;
+  s.running = running;
+  s.updated = Math.floor(Date.now() / 1000);
+  sortSessions();
+  renderSessions();
+}
+
+function setPinned(s, pinned) {
+  s.pinned = pinned;
+  sortSessions();
+  renderSessions();
+  rpc.call("session.pin", { id: s.id, pinned }).catch((e) => {
+    s.pinned = !pinned;
+    sortSessions();
+    renderSessions();
+    notify(e.message, true);
+  });
+}
+
+// "5m ago" grows old on its own
+setInterval(() => {
+  if (!document.hidden && !renaming && state.sessions.length) renderSessions();
+}, 30000);
+
 function renderSessions() {
   if (renaming) return;
   const q = state.filter.trim().toLowerCase();
@@ -2180,9 +2220,13 @@ function renderSessions() {
     return;
   }
 
-  for (const s of list) {
+  for (let n = 0; n < list.length; n++) {
+    const s = list[n], next = list[n + 1];
     const on = s.id === state.sid;
-    const row = el("div", "session-row" + (on ? " on" : ""));
+    const top = s.running || s.pinned;
+    // a little air between the sessions held at the top and the rest
+    const last = top && next && !next.running && !next.pinned;
+    const row = el("div", "session-row" + (on ? " on" : "") + (last ? " group-end" : ""));
     const left = el("span", "session-left");
     left.append(
       icon(sessionIcons[s.icon] || "chat", "icon16 session-ic"),
@@ -2193,6 +2237,7 @@ function renderSessions() {
     if (s.running || (on && state.running)) {
       right.append(icon("run", "icon15 spin"));
     } else {
+      if (s.pinned) right.append(icon("pin", "icon12 session-pin"));
       right.append(el("span", "session-age", ago(s.updated)));
       const more = el("button", "session-more");
       more.type = "button";
@@ -2230,6 +2275,7 @@ function sessionMenu(s, row, anchorBtn, x, y) {
     pop.point = { x, y };
   }
   pop.box.append(
+    menuRow("pin", s.pinned ? "Unpin" : "Pin", () => { pop.close(); setPinned(s, !s.pinned); }),
     menuRow("edit", "Rename", () => { pop.close(); rename(s, row); }),
     menuRow("refresh", "Regenerate name", () => { pop.close(); regen(s.id); })
   );
@@ -2317,9 +2363,12 @@ const levels = ["off", "minimal", "low", "medium", "high", "xhigh"];
 const compactAsk = "Your context is being compacted: write what must survive into a summary file and run `afk compact --summary FILE --keep N`.";
 
 async function systemTheme() {
-  if (!native || typeof window.go?.main?.App?.Theme !== "function") return;
   let t;
-  try { t = JSON.parse(await window.go.main.App.Theme()); } catch { return; }
+  try {
+    if (native && typeof window.go?.main?.App?.Theme === "function") t = JSON.parse(await window.go.main.App.Theme());
+    else if (appMode) t = await (await fetch("/__afk/theme?token=" + encodeURIComponent(token()), { cache: "no-store" })).json();
+    else return;
+  } catch { return; }
   if (!t || !t.bg || !t.fg) return;
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(t.bg.slice(i, i + 2), 16));
   themes.system = {
@@ -2419,6 +2468,7 @@ function setStage() {
 function openLink(url) {
   if (!/^https?:\/\//.test(url)) return;
   if (native && window.runtime?.BrowserOpenURL) window.runtime.BrowserOpenURL(url);
+  else if (appMode) fetch("/__afk/open?token=" + encodeURIComponent(token()) + "&url=" + encodeURIComponent(url), { method: "POST" }).catch(() => {});
   else window.open(url, "_blank", "noopener");
 }
 document.addEventListener("click", (ev) => {
@@ -3134,6 +3184,8 @@ $("ring").onclick = () => {
 $("actions").onclick = () => {
   if (pop.kind === "actions") return pop.close();
   pop.open("actions", $("actions"), "menu-pad menu-w-sm", "below");
+  const cur = state.sessions.find((x) => x.id === state.sid);
+  if (cur) pop.box.append(menuRow("pin", cur.pinned ? "Unpin" : "Pin", () => { pop.close(); setPinned(cur, !cur.pinned); }));
   pop.box.append(
     menuRow("edit", "Rename", () => { pop.close(); renameHeaderTitle(); }),
     menuRow("refresh", "Regenerate name", () => { pop.close(); regen(state.sid); }),
@@ -3162,6 +3214,10 @@ window.addEventListener("load", async () => {
       window.runtime.EventsOn("rpc", (line) => rpc.receive(line));
       window.runtime.EventsOn("closed", (gen) => { if (gen === nativeGen) lost(); });
     }
+  } else {
+    const m = location.hash.match(/session=([\w-]+)/);
+    if (m) state.sid = m[1];
+    if (appMode) window.addEventListener("focus", () => systemTheme().then(() => applyTheme(state.cfg.Theme)));
   }
   connect();
   draw();

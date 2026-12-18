@@ -2,6 +2,8 @@
 package proto
 
 import (
+	"sort"
+
 	"github.com/owenewans/afk/internal/agent"
 	"github.com/owenewans/afk/internal/llm"
 )
@@ -18,6 +20,7 @@ const (
 	MCompact       = "session.compact"
 	MRename        = "session.rename"
 	MRegen         = "session.regen"
+	MPin           = "session.pin"
 	MSetModel      = "session.model"
 	MSetThinking   = "session.thinking"
 	MImage         = "session.image" // ImageParams -> ImageResult: a picture an answer shows
@@ -42,13 +45,20 @@ const (
 	NOAuth   = "auth.oauth.done" // OAuthDone: a sign-in finished or failed
 )
 
+// PinParams pins a session to the top of the list, or lets it go.
+type PinParams struct {
+	ID     string `json:"id"`
+	Pinned bool   `json:"pinned"`
+}
+
 type SessionInfo struct {
 	ID       string      `json:"id"`
 	Name     string      `json:"name"`
 	Icon     string      `json:"icon"` // an icon key, see the client
 	Workdir  string      `json:"workdir,omitempty"`
 	Running  bool        `json:"running"`
-	Naming   bool        `json:"naming"`  // a name is being generated
+	Naming   bool        `json:"naming"` // a name is being generated
+	Pinned   bool        `json:"pinned,omitempty"`
 	Updated  int64       `json:"updated"` // unix seconds
 	Provider string      `json:"provider"`
 	Model    string      `json:"model"`
@@ -67,6 +77,8 @@ type NewParams struct {
 	Workdir  string `json:"workdir,omitempty"`
 	Provider string `json:"provider,omitempty"`
 	Model    string `json:"model,omitempty"`
+	// Plain: a one-off question with no tools (nothing runs on the machine), kept out of the session list
+	Plain bool `json:"plain,omitempty"`
 }
 
 type IDParams struct {
@@ -204,4 +216,24 @@ type OAuthStartResult struct {
 type OAuthDone struct {
 	Provider string `json:"provider"` // login id
 	Error    string `json:"error,omitempty"`
+}
+
+// SortSessions puts the list in the order every client shows: sessions at
+// work first, then the pinned ones, then the rest; the latest first in each.
+func SortSessions(s []SessionInfo) {
+	rank := func(i SessionInfo) int {
+		switch {
+		case i.Running:
+			return 0
+		case i.Pinned:
+			return 1
+		}
+		return 2
+	}
+	sort.SliceStable(s, func(i, j int) bool {
+		if a, b := rank(s[i]), rank(s[j]); a != b {
+			return a < b
+		}
+		return s[i].Updated > s[j].Updated
+	})
 }

@@ -544,11 +544,16 @@ func (m Model) onNotification(n rpc.Msg) Model {
 		if si.ID == m.sid {
 			m.info.Name, m.info.Icon = si.Name, si.Icon
 		}
+		known := false
 		for i := range m.sessions {
 			if m.sessions[i].ID == si.ID {
-				m.sessions[i] = si
+				m.sessions[i], known = si, true
 			}
 		}
+		if !known {
+			m.sessions = append(slices.Clone(m.sessions), si)
+		}
+		proto.SortSessions(m.sessions)
 		if m.scr == scMenu && m.menu.kind == "sessions" {
 			m = m.refreshSessionMenu()
 		}
@@ -1020,9 +1025,12 @@ func (m Model) sessionItems() []menuItem {
 		if s.Naming {
 			it.busy = namingMax
 		}
-		if s.Running {
+		switch {
+		case s.Running:
 			it.hint = "running"
-		} else {
+		case s.Pinned:
+			it.hint = "pinned  " + ago(s.Updated)
+		default:
 			it.hint = ago(s.Updated)
 		}
 		items = append(items, it)
@@ -1033,8 +1041,36 @@ func (m Model) sessionItems() []menuItem {
 // refreshSessionMenu keeps the open session list in step with daemon news
 // (a name arrived, naming started or ended) without moving the cursor.
 func (m Model) refreshSessionMenu() Model {
+	cur := ""
+	if m.menu.cur >= 0 && m.menu.cur < len(m.menu.items) {
+		cur = m.menu.items[m.menu.cur].id
+	}
 	m.menu.items = m.sessionItems()
-	return m
+	for i, it := range m.menu.items { // the list can reorder: the cursor stays on its session
+		if it.id == cur {
+			m.menu.cur = i
+		}
+	}
+	return m.keepInView()
+}
+
+// togglePin pins the session under the cursor, or lets it go.
+func (m Model) togglePin() (Model, tea.Cmd) {
+	mn := m.menu
+	if mn.cur <= 0 || mn.items[mn.cur].id == "new" {
+		return m, nil
+	}
+	id := mn.items[mn.cur].id
+	m.sessions = slices.Clone(m.sessions)
+	for i := range m.sessions {
+		if m.sessions[i].ID == id {
+			m.sessions[i].Pinned = !m.sessions[i].Pinned
+			pinned := m.sessions[i].Pinned
+			proto.SortSessions(m.sessions)
+			return m.refreshSessionMenu(), fire(m.cl, proto.MPin, proto.PinParams{ID: id, Pinned: pinned})
+		}
+	}
+	return m, nil
 }
 
 func (m Model) glyph(key string) string {
@@ -1175,6 +1211,10 @@ func (m Model) onMenuKey(key string, k tea.KeyPressMsg) (Model, tea.Cmd) {
 				return m, fire(m.cl, proto.MRegen, proto.IDParams{ID: mn.items[mn.cur].id})
 			}
 			return m, nil
+		}
+	case "p": // pins the session; once a filter is typed, p is just a letter
+		if mn.kind == "sessions" && len(m.filter()) == 0 {
+			return m.togglePin()
 		}
 	case "enter":
 		if mn.kind == "usage" {

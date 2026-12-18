@@ -281,3 +281,93 @@ func TestSwitchingSessionsFastSendsNoResync(t *testing.T) {
 		}
 	}
 }
+
+func TestPinnedAndRunningSessionsComeFirst(t *testing.T) {
+	e := setup(t)
+	a := call[proto.SessionInfo](t, e.client, proto.MSessionNew, proto.NewParams{Workdir: t.TempDir()})
+	time.Sleep(1100 * time.Millisecond) // Updated is in seconds
+	b := call[proto.SessionInfo](t, e.client, proto.MSessionNew, proto.NewParams{Workdir: t.TempDir()})
+	order := func() []string {
+		var ids []string
+		for _, s := range call[[]proto.SessionInfo](t, e.client, proto.MSessionList, nil) {
+			ids = append(ids, s.ID)
+		}
+		return ids
+	}
+	if got := order(); len(got) != 2 || got[0] != b.ID {
+		t.Fatalf("the latest comes first: %v", got)
+	}
+
+	// a session that is not loaded is pinned through its meta.json, and survives
+	e.d.mu.Lock()
+	delete(e.d.live, a.ID)
+	e.d.mu.Unlock()
+	call[any](t, e.client, proto.MPin, proto.PinParams{ID: a.ID, Pinned: true})
+	waitFor(t, e.client, "the pin to be announced", func(m rpc.Msg) bool {
+		var si proto.SessionInfo
+		return m.Method == proto.NChanged && json.Unmarshal(m.Params, &si) == nil && si.ID == a.ID && si.Pinned
+	})
+	if got := order(); got[0] != a.ID {
+		t.Fatalf("pinned comes first: %v", got)
+	}
+	if m, _ := e.d.readMeta(a.ID); !m.Pinned {
+		t.Fatal("the pin is not saved")
+	}
+
+	// a session at work comes before a pinned one and is announced as running
+	call[proto.AttachResult](t, e.client, proto.MSessionAttach, proto.IDParams{ID: b.ID})
+	call[any](t, e.client, proto.MSend, proto.SendParams{ID: b.ID, Text: "go"})
+	waitFor(t, e.client, "a running session to be announced", func(m rpc.Msg) bool {
+		var si proto.SessionInfo
+		return m.Method == proto.NChanged && json.Unmarshal(m.Params, &si) == nil && si.ID == b.ID && si.Running
+	})
+
+	sorted := []proto.SessionInfo{{ID: "old", Updated: 1}, {ID: "pin", Pinned: true, Updated: 2}, {ID: "run", Running: true, Updated: 0}, {ID: "new", Updated: 9}}
+	proto.SortSessions(sorted)
+	var ids []string
+	for _, s := range sorted {
+		ids = append(ids, s.ID)
+	}
+	if strings.Join(ids, " ") != "run pin new old" {
+		t.Fatalf("order = %v", ids)
+	}
+}
+
+type captureAuthDriver struct {
+	got chan llm.Auth
+}
+
+func (c captureAuthDriver) Stream(ctx context.Context, m llm.Model, a llm.Auth, r llm.Request) iter.Seq[llm.Event] {
+	return func(yield func(llm.Event) bool) {
+		if !strings.HasPrefix(r.System, "You name coding-agent sessions") {
+			select {
+			case c.got <- a:
+			default:
+			}
+		}
+		msg := llm.Message{Role: llm.Assistant, Origin: m.Origin(), Stop: llm.StopEnd,
+			Parts: []llm.Part{{Kind: llm.Text, Text: "ok"}}}
+		yield(llm.Event{Type: llm.EvDone, Message: &msg})
+	}
+}
+
+func TestSetModelUsesNewProviderAuth(t *testing.T) {
+	e := setup(t)
+	e.d.Store.Set("anthropic", auth.Credential{Type: "oauth", Access: "claude-tok"})
+	capDrv := captureAuthDriver{got: make(chan llm.Auth, 4)}
+	e.d.Drivers["anthropic-messages"] = capDrv
+
+	s := call[proto.SessionInfo](t, e.client, proto.MSessionNew, proto.NewParams{Workdir: t.TempDir()})
+	call[proto.AttachResult](t, e.client, proto.MSessionAttach, proto.IDParams{ID: s.ID})
+	call[any](t, e.client, proto.MSetModel, proto.ModelParams{ID: s.ID, Provider: "anthropic", Model: "claude-sonnet-4-6"})
+	call[any](t, e.client, proto.MSend, proto.SendParams{ID: s.ID, Text: "hi"})
+
+	select {
+	case got := <-capDrv.got:
+		if got.Bearer != "claude-tok" || got.APIKey != "" {
+			t.Fatalf("after switching provider, got auth %+v, want claude oauth token", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for switched provider call")
+	}
+}

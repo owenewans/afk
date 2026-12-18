@@ -21,7 +21,7 @@ const namerSystem = `You name coding-agent sessions. Reply with one JSON object 
 // happened in the session. Failures leave the name as it was.
 func (d *Daemon) autoName(id string, l *live) {
 	l.mu.Lock()
-	if l.naming {
+	if l.naming || l.meta.Plain {
 		l.mu.Unlock()
 		return
 	}
@@ -63,7 +63,7 @@ func (d *Daemon) autoName(id string, l *live) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	a, err := cfg.Auth(ctx)
+	a, err := cfg.Auth(ctx, cfg.Model.Provider)
 	if err != nil {
 		return
 	}

@@ -5,10 +5,12 @@ name
 
 synopsis
        afk
-       afk gui
+       afk gui [--session <id>]
+       afk stop <session>
        afk web [--port <n>]
        afk acp
        afk -p <prompt> [--model <provider/model>] [--session <id>]
+              [--file <path>] [--events]
        afk compact --summary <file|-> [--keep <n>]
        afkd
 
@@ -26,7 +28,9 @@ commands
               first run: /login, /model, then type.
 
        gui    the same client in a native window (afk-gui, wails, needs
-              webkit2gtk 4.1).
+              webkit2gtk 4.1). --session opens that session.
+
+       stop   interrupt a running session.
 
        web    the same client for a browser, on 127.0.0.1:7717. prints the
               url with a token. it never listens on other addresses.
@@ -46,7 +50,9 @@ commands
               code. turning it off closes the port and revokes the code.
 
        -p     headless. tool commands go to stderr, the final answer to
-              stdout. creates a session, or resumes --session.
+              stdout. creates a session, or resumes --session. --file
+              attaches a file. --events prints the run as json lines
+              instead: the session id first, then every event.
 
        compact
               replaces everything before the last n turns (default 4) with
@@ -66,8 +72,9 @@ keys
 
        lists open above the input: typing filters, arrows move, enter
        chooses, esc closes. in sessions, r renames a session with the
-       model. the model name in the footer takes the colour of the
-       thinking level; above high it shines.
+       model and p pins it. sessions at work come first, then the
+       pinned ones, then the rest. the model name in the footer takes
+       the colour of the thinking level; above high it shines.
 
 files
        ~/.afk (or $AFK_HOME)
@@ -94,7 +101,7 @@ files
        deleted (~/.afk/.installed).
 
 config (config.toml)
-       theme          dark, gray, light or mono
+       theme          dark, gray, light, mono or system (the desktop's, from ~/.afk/theme.json)
        auto_attach    client starts afkd (default true)
        icons          nerd font glyphs for sessions (default true)
        model          provider/model

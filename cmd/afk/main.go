@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/owenewans/afk/internal/agent"
 	"github.com/owenewans/afk/internal/client"
 	"github.com/owenewans/afk/internal/config"
 	"github.com/owenewans/afk/internal/proto"
@@ -26,7 +28,10 @@ func main() {
 			fatalIf(compact(os.Args[2:]))
 			return
 		case "gui":
-			fatalIf(window())
+			fatalIf(window(os.Args[2:]))
+			return
+		case "stop":
+			fatalIf(stop(os.Args[2:]))
 			return
 		case "web":
 			fatalIf(web(os.Args[2:]))
@@ -40,6 +45,9 @@ func main() {
 		prompt  = flag.String("p", "", "run one prompt headless and print the final answer")
 		model   = flag.String("model", "", "provider/model for a new headless session")
 		session = flag.String("session", "", "continue this session id in headless mode")
+		file    = flag.String("file", "", "attach this file to the headless prompt")
+		events  = flag.Bool("events", false, "print every event of the headless run as a json line")
+		plain   = flag.Bool("plain", false, "headless: no tools and no entry in the session list; -p - reads the prompt from stdin")
 	)
 	flag.Parse()
 
@@ -47,8 +55,13 @@ func main() {
 	cfg, err := config.Load(paths)
 	fatalIf(err)
 
-	if *prompt != "" {
-		fatalIf(headless(paths, cfg, *prompt, *model, *session))
+	if *prompt == "-" {
+		b, err := io.ReadAll(os.Stdin)
+		fatalIf(err)
+		*prompt = string(b)
+	}
+	if strings.TrimSpace(*prompt) != "" {
+		fatalIf(headless(paths, cfg, *prompt, *model, *session, *file, *events, *plain))
 		return
 	}
 
@@ -101,9 +114,22 @@ func compact(args []string) error {
 	return nil
 }
 
+// stop interrupts a running session, like esc in the tui.
+func stop(args []string) error {
+	if len(args) != 1 {
+		return fmt.Errorf("usage: afk stop <session>")
+	}
+	c, err := client.Dial(config.NewPaths())
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	return c.Call(context.Background(), proto.MInterrupt, proto.IDParams{ID: args[0]}, nil)
+}
+
 // headless runs a single prompt to completion: activity on stderr, the final
 // answer on stdout.
-func headless(paths config.Paths, cfg config.Config, prompt, model, session string) error {
+func headless(paths config.Paths, cfg config.Config, prompt, model, session, file string, events, plain bool) error {
 	c, err := client.Connect(paths, true) // a headless run always starts afkd if needed
 	if err != nil {
 		return err
@@ -111,9 +137,18 @@ func headless(paths config.Paths, cfg config.Config, prompt, model, session stri
 	defer c.Close()
 	ctx := context.Background()
 
+	var files []string
+	if file != "" {
+		path, err := attach(ctx, c, file)
+		if err != nil {
+			return err
+		}
+		files = append(files, path)
+	}
+
 	id := session
 	if id == "" {
-		np := proto.NewParams{}
+		np := proto.NewParams{Plain: plain}
 		if model != "" {
 			var ok bool
 			if np.Provider, np.Model, ok = strings.Cut(model, "/"); !ok {
@@ -132,8 +167,16 @@ func headless(paths config.Paths, cfg config.Config, prompt, model, session stri
 	if err := c.Call(ctx, proto.MSessionAttach, proto.IDParams{ID: id}, &res); err != nil {
 		return err
 	}
-	if err := c.Call(ctx, proto.MSend, proto.SendParams{ID: id, Text: prompt}, nil); err != nil {
+	if err := c.Call(ctx, proto.MSend, proto.SendParams{ID: id, Text: prompt, Files: files}, nil); err != nil {
 		return err
+	}
+
+	// with --events stdout carries the whole run, for a panel or a script:
+	// first {"type":"session","id":...}, then the daemon's events as they are.
+	out := json.NewEncoder(os.Stdout)
+	out.SetEscapeHTML(false)
+	if events {
+		out.Encode(agent.Event{Type: "session", ID: id})
 	}
 
 	var final strings.Builder
@@ -147,6 +190,18 @@ func headless(paths config.Paths, cfg config.Config, prompt, model, session stri
 			var n proto.EventNote
 			json.Unmarshal(m.Params, &n)
 			e := n.Event
+			if n.Session != id {
+				continue
+			}
+			if events {
+				if err := out.Encode(e); err != nil {
+					return err
+				}
+				if e.Type == "idle" {
+					return nil
+				}
+				continue
+			}
 			switch e.Type {
 			case "tool":
 				var a struct{ Command string }
@@ -172,6 +227,36 @@ func headless(paths config.Paths, cfg config.Config, prompt, model, session stri
 			return fmt.Errorf("timed out")
 		}
 	}
+}
+
+// attach hands a file to the daemon in chunks and returns where it is stored.
+func attach(ctx context.Context, c *rpc.Client, file string) (string, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	var res proto.FilePutResult
+	buf := make([]byte, 256<<10)
+	for {
+		n, err := f.Read(buf)
+		if n > 0 {
+			p := proto.FilePutParams{Name: filepath.Base(file), Path: res.Path, Data: buf[:n]}
+			if err := c.Call(ctx, proto.MFilePut, p, &res); err != nil {
+				return "", err
+			}
+		}
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return "", err
+		}
+	}
+	if res.Path == "" {
+		return "", fmt.Errorf("%s is empty", file)
+	}
+	return res.Path, nil
 }
 
 func firstLine(s string) string {

@@ -667,3 +667,27 @@ func TestPastedPictureGoesWithTheMessage(t *testing.T) {
 		t.Fatalf("text offered as %q", got)
 	}
 }
+
+func TestPinningASessionFromTheList(t *testing.T) {
+	r := newRig(t, nil)
+	r.settle()
+	r.typed("go")
+	r.key("enter")
+	r.until("done", func(m Model) bool { return !m.running && len(m.items) >= 3 })
+	sid := r.m.sid
+	r.typed("/sessions")
+	r.key("enter")
+	r.until("the sessions menu", func(m Model) bool { return m.scr == scMenu })
+	r.key("p")
+	if r.m.ta.Value() != "/sessions " {
+		t.Fatal("p pins, it is not typed")
+	}
+	r.until("the pin to come back from afkd", func(m Model) bool {
+		return len(m.sessions) > 0 && m.sessions[0].ID == sid && m.sessions[0].Pinned
+	})
+	if it := r.m.menu.items[r.m.menu.cur]; it.id != sid || !strings.Contains(it.hint, "pinned") {
+		t.Fatalf("cursor row = %+v", it)
+	}
+	r.key("p")
+	r.until("unpinned", func(m Model) bool { return !m.sessions[0].Pinned })
+}
