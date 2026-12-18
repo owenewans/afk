@@ -4,9 +4,12 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/url"
@@ -44,6 +47,17 @@ func chromiumPath() string {
 	return ""
 }
 
+func assetsHash() string {
+	h := sha256.New()
+	assets := gui.Assets()
+	for _, name := range []string{"index.html", "app.css", "app.js"} {
+		if b, err := fs.ReadFile(assets, name); err == nil {
+			h.Write(b)
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil))[:16]
+}
+
 // runChromium shows the interface in a Chromium app window and returns the
 // exit code.
 func runChromium(bin, session string, selfTest bool) int {
@@ -53,30 +67,61 @@ func runChromium(bin, session string, selfTest bool) int {
 		fmt.Fprintln(os.Stderr, "afk-gui:", err)
 		return 1
 	}
+	stamp := "afk-gui:" + assetsHash()
 
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", guiPort))
 	if err != nil {
-		// another afk-gui serves already: its server takes the new window too
-		if !selfTest && ping(guiPort) {
+		got := ping(guiPort)
+		// another afk-gui with the same assets serves already: share it
+		if !selfTest && got == stamp {
 			return openWindow(bin, paths, guiPort, token, session, false)
 		}
-		if ln, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
-			fmt.Fprintln(os.Stderr, "afk-gui:", err)
-			return 1
+		// an older afk-gui holds the port: ask it to release the listener so
+		// the new build takes over the same origin (existing windows stay live)
+		if !selfTest && strings.HasPrefix(got, "afk-gui") {
+			replaceServer(guiPort, token)
+			for i := 0; i < 12 && err != nil; i++ {
+				time.Sleep(50 * time.Millisecond)
+				ln, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", guiPort))
+			}
+		}
+		if err != nil {
+			if ln, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
+				fmt.Fprintln(os.Stderr, "afk-gui:", err)
+				return 1
+			}
 		}
 	}
 	port := ln.Addr().(*net.TCPAddr).Port
 
 	var (
-		mu      sync.Mutex
-		windows int       // pages connected to afkd through us
-		seen    bool      // whether any page has connected yet
-		quiet   time.Time // since when no page is connected
+		mu       sync.Mutex
+		windows  int       // pages connected to afkd through us
+		seen     bool      // whether any page has connected yet
+		replaced bool      // a newer afk-gui took over guiPort
+		quiet    time.Time // since when no page is connected
 	)
 	quiet = time.Now()
 	pages := gui.Handler(paths, token)
 	mux := http.NewServeMux()
-	mux.HandleFunc("/__afk/ping", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "afk-gui") })
+	mux.HandleFunc("/__afk/ping", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		io.WriteString(w, stamp)
+	})
+	mux.HandleFunc("/__afk/replace", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || !tokenOK(r, token) {
+			http.Error(w, "no", http.StatusForbidden)
+			return
+		}
+		mu.Lock()
+		replaced = true
+		mu.Unlock()
+		io.WriteString(w, "ok")
+		go func() {
+			time.Sleep(15 * time.Millisecond)
+			ln.Close()
+		}()
+	})
 	mux.HandleFunc("/__afk/open", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || !tokenOK(r, token) {
 			http.Error(w, "no", http.StatusForbidden)
@@ -126,7 +171,13 @@ func runChromium(bin, session string, selfTest bool) int {
 	for {
 		time.Sleep(500 * time.Millisecond)
 		mu.Lock()
-		idle := windows == 0 && time.Since(quiet) > map[bool]time.Duration{true: 8 * time.Second, false: 60 * time.Second}[seen]
+		grace := 60 * time.Second
+		if replaced {
+			grace = time.Second
+		} else if seen {
+			grace = 8 * time.Second
+		}
+		idle := windows == 0 && time.Since(quiet) > grace
 		mu.Unlock()
 		if idle {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -141,15 +192,26 @@ func tokenOK(r *http.Request, token string) bool {
 	return subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("token")), []byte(token)) == 1
 }
 
-func ping(port int) bool {
+func ping(port int) string {
 	c := http.Client{Timeout: time.Second}
 	resp, err := c.Get(fmt.Sprintf("http://127.0.0.1:%d/__afk/ping", port))
 	if err != nil {
-		return false
+		return ""
 	}
 	defer resp.Body.Close()
-	b, _ := io.ReadAll(io.LimitReader(resp.Body, 16))
-	return string(b) == "afk-gui"
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 64))
+	return string(b)
+}
+
+func replaceServer(port int, token string) {
+	c := http.Client{Timeout: time.Second}
+	req, err := http.NewRequest(http.MethodPost, fmt.Sprintf("http://127.0.0.1:%d/__afk/replace?token=%s", port, url.QueryEscape(token)), nil)
+	if err != nil {
+		return
+	}
+	if resp, err := c.Do(req); err == nil {
+		resp.Body.Close()
+	}
 }
 
 // openWindow starts Chromium on the interface. With wait it reaps Chromium

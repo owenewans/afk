@@ -198,6 +198,9 @@ func headless(paths config.Paths, cfg config.Config, prompt, model, session, fil
 					return err
 				}
 				if e.Type == "idle" {
+					if !plain {
+						_ = c.Call(ctx, proto.MSeen, proto.IDParams{ID: id}, nil)
+					}
 					return nil
 				}
 				continue
@@ -214,6 +217,9 @@ func headless(paths config.Paths, cfg config.Config, prompt, model, session, fil
 			case "error":
 				failure = e.Text
 			case "idle":
+				if !plain {
+					_ = c.Call(ctx, proto.MSeen, proto.IDParams{ID: id}, nil)
+				}
 				fmt.Fprintf(os.Stderr, "session %s  %.2f$  %d%% context\n", id, e.Meter.Cost, e.Meter.Pct())
 				if failure != "" {
 					return fmt.Errorf("%s", failure)

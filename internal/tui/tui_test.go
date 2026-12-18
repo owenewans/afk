@@ -691,3 +691,28 @@ func TestPinningASessionFromTheList(t *testing.T) {
 	r.key("p")
 	r.until("unpinned", func(m Model) bool { return !m.sessions[0].Pinned })
 }
+
+func TestUnseenStaysWhileBlurredAndClearsOnFocus(t *testing.T) {
+	r := newRig(t, nil)
+	r.settle()
+	r.typed("go")
+	r.key("enter")
+	r.until("running", func(m Model) bool { return m.running })
+	r.send(tea.BlurMsg{})
+	r.until("done while blurred", func(m Model) bool { return !m.running && len(m.items) >= 3 && m.info.Unseen })
+	if !r.m.info.Unseen {
+		t.Fatal("session finished while blurred should stay unseen")
+	}
+	r.send(tea.FocusMsg{})
+	r.until("seen synced back from daemon", func(m Model) bool {
+		if m.info.Unseen {
+			return false
+		}
+		for _, s := range m.sessions {
+			if s.ID == m.sid && !s.Unseen {
+				return true
+			}
+		}
+		return false
+	})
+}

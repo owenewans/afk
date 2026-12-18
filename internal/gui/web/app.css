@@ -245,8 +245,8 @@ textarea:focus-visible, input:focus-visible {
    scrollbar-width/scrollbar-color over these and draws its own bar with
    arrows, so those are only for engines without ::-webkit-scrollbar. */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track,
 ::-webkit-scrollbar-corner {
@@ -258,13 +258,13 @@ textarea:focus-visible, input:focus-visible {
   height: 0;
 }
 ::-webkit-scrollbar-thumb {
-  background-color: color-mix(in oklab, var(--foreground) 15%, transparent);
+  background-color: color-mix(in oklab, var(--foreground) 18%, transparent);
   border-radius: 9999px;
   border: 2px solid transparent;
   background-clip: content-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background-color: color-mix(in oklab, var(--foreground) 32%, transparent);
+  background-color: color-mix(in oklab, var(--foreground) 36%, transparent);
 }
 @supports not selector(::-webkit-scrollbar) {
   * {
@@ -598,6 +598,16 @@ body.resizing .side-panel {
   background-color: var(--sidebar-accent);
   color: var(--foreground);
 }
+.session-row.unseen {
+  background-color: color-mix(in oklab, var(--afk-ok) 9%, transparent);
+  color: var(--foreground);
+}
+.session-row.unseen:hover {
+  background-color: color-mix(in oklab, var(--afk-ok) 15%, var(--sidebar-accent));
+}
+.session-row.unseen .session-ic {
+  color: var(--afk-ok);
+}
 .session-row.on {
   background-color: var(--sidebar-accent);
   color: var(--foreground);
@@ -638,11 +648,22 @@ body.resizing .side-panel {
 .session-row.group-end {
   margin-bottom: 0.5rem;
 }
+.session-dot {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  margin-right: 0.375rem;
+  border-radius: 9999px;
+  background-color: var(--afk-ok);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--afk-ok) 22%, transparent);
+  flex-shrink: 0;
+}
 .session-pin {
   margin-right: 0.3125rem;
   color: var(--subtle-foreground);
 }
-.session-row:hover .session-pin {
+.session-row:hover .session-pin,
+.session-row:hover .session-dot,
+.session-row:has(.session-more[data-state="open"]) .session-dot {
   visibility: hidden;
 }
 .session-age {

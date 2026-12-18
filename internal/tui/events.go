@@ -203,6 +203,7 @@ func (m Model) applyEvent(e agent.Event) Model {
 
 	case "idle":
 		m.running = false
+		m.info.Unseen = true
 		m.retryPictures()
 		if w := m.work(); w != nil && w.start > 0 {
 			w.secs = float64(time.Now().UnixNano()-w.start) / 1e9

@@ -371,3 +371,48 @@ func TestSetModelUsesNewProviderAuth(t *testing.T) {
 		t.Fatal("timed out waiting for switched provider call")
 	}
 }
+
+func TestUnseenSyncsAcrossClients(t *testing.T) {
+	e := setup(t)
+	other, err := rpc.Dial(e.d.Paths.Socket())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	// register other as a peer
+	call[[]proto.SessionInfo](t, other, proto.MSessionList, nil)
+
+	s := call[proto.SessionInfo](t, e.client, proto.MSessionNew, proto.NewParams{Workdir: t.TempDir()})
+	call[any](t, e.client, proto.MSend, proto.SendParams{ID: s.ID, Text: "go"})
+
+	waitFor(t, other, "finished session marked unseen", func(m rpc.Msg) bool {
+		var si proto.SessionInfo
+		return m.Method == proto.NChanged && json.Unmarshal(m.Params, &si) == nil && si.ID == s.ID && !si.Running && si.Unseen
+	})
+	if m, _ := e.d.readMeta(s.ID); !m.Unseen {
+		t.Fatal("unseen was not saved to meta.json")
+	}
+
+	// marking seen from one client broadcasts unseen=false to the other client
+	call[any](t, e.client, proto.MSeen, proto.IDParams{ID: s.ID})
+	waitFor(t, other, "seen broadcast", func(m rpc.Msg) bool {
+		var si proto.SessionInfo
+		return m.Method == proto.NChanged && json.Unmarshal(m.Params, &si) == nil && si.ID == s.ID && !si.Unseen
+	})
+	if m, _ := e.d.readMeta(s.ID); m.Unseen {
+		t.Fatal("seen was not saved to meta.json")
+	}
+
+	// also works when the session is not loaded in d.live
+	e.d.mu.Lock()
+	delete(e.d.live, s.ID)
+	m, _ := e.d.readMeta(s.ID)
+	m.Unseen = true
+	e.d.writeMeta(s.ID, m)
+	e.d.mu.Unlock()
+	call[any](t, e.client, proto.MSeen, proto.IDParams{ID: s.ID})
+	waitFor(t, other, "unloaded seen broadcast", func(m rpc.Msg) bool {
+		var si proto.SessionInfo
+		return m.Method == proto.NChanged && json.Unmarshal(m.Params, &si) == nil && si.ID == s.ID && !si.Unseen
+	})
+}

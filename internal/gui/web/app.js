@@ -507,6 +507,7 @@ function applyEvent(e) {
     case "idle":
       state.running = false;
       sessionActive(state.sid, false);
+      if (canSee(state.sid)) markSeen(state.sid);
       if (w) for (const k of w.kids) if (k.streaming) k.streaming = false;
       retryPictures();
       if (w && w.start > 0) w.secs = (Date.now() - w.start) / 1000;
@@ -532,11 +533,18 @@ function onNotification(method, p) {
     const i = state.sessions.findIndex((s) => s.id === p.id);
     if (i < 0) state.sessions.unshift(p);
     else state.sessions[i] = p;
-    sortSessions();
     if (p.id === state.sid && state.info) {
       state.info.name = p.name;
       state.info.icon = p.icon;
+      state.info.pinned = p.pinned;
+      state.info.unseen = p.unseen;
     }
+    if (p.unseen && !p.running && canSee(p.id)) {
+      p.unseen = false;
+      if (state.info && state.info.id === p.id) state.info.unseen = false;
+      rpc.call("session.seen", { id: p.id }).catch(() => {});
+    }
+    sortSessions();
     renderSessions();
     if (state.menu && state.menu.kind === "sessions") {
       state.menu.items = sessionItems();
@@ -592,6 +600,7 @@ async function pump() {
     state.meter = res.info.meter;
     state.meterAt = Date.now();
     for (const e of early.splice(0)) if (e.type !== "resync") applyEvent(e);
+    if (!state.running && !document.hidden) markSeen(id);
     draw();
     renderSessions();
     scrollToEnd();
@@ -2178,12 +2187,34 @@ function sortSessions() {
   state.sessions.sort((a, b) => rank(a) - rank(b) || b.updated - a.updated);
 }
 
+function canSee(id) {
+  return !!id && id === state.sid && !document.hidden && document.hasFocus();
+}
+
+function markSeen(id) {
+  if (!id) return;
+  const s = state.sessions.find((x) => x.id === id);
+  const had = !!(s && s.unseen) || !!(state.info && state.info.id === id && state.info.unseen);
+  if (s) s.unseen = false;
+  if (state.info && state.info.id === id) state.info.unseen = false;
+  if (had) {
+    renderSessions();
+    if (state.menu && state.menu.kind === "sessions") {
+      state.menu.items = sessionItems();
+      renderPanel();
+    }
+    rpc.call("session.seen", { id }).catch(() => {});
+  }
+}
+
 // sessionActive marks the session on screen as working or done as soon as
 // its events say so; afkd's notice follows with the same.
 function sessionActive(id, running) {
   const s = state.sessions.find((x) => x.id === id);
   if (!s || s.running === running) return;
   s.running = running;
+  if (running) s.unseen = false;
+  else if (!canSee(id)) s.unseen = true;
   s.updated = Math.floor(Date.now() / 1000);
   sortSessions();
   renderSessions();
@@ -2226,7 +2257,8 @@ function renderSessions() {
     const top = s.running || s.pinned;
     // a little air between the sessions held at the top and the rest
     const last = top && next && !next.running && !next.pinned;
-    const row = el("div", "session-row" + (on ? " on" : "") + (last ? " group-end" : ""));
+    const unseen = !!(s.unseen && !s.running && !(on && state.running));
+    const row = el("div", "session-row" + (on ? " on" : "") + (unseen ? " unseen" : "") + (last ? " group-end" : ""));
     const left = el("span", "session-left");
     left.append(
       icon(sessionIcons[s.icon] || "chat", "icon16 session-ic"),
@@ -2237,6 +2269,7 @@ function renderSessions() {
     if (s.running || (on && state.running)) {
       right.append(icon("run", "icon15 spin"));
     } else {
+      if (unseen) right.append(el("span", "session-dot"));
       if (s.pinned) right.append(icon("pin", "icon12 session-pin"));
       right.append(el("span", "session-age", ago(s.updated)));
       const more = el("button", "session-more");
@@ -2684,7 +2717,7 @@ function sessionItems() {
   return [{ id: "new", label: "new" }].concat(state.sessions.map((s) => ({
     id: s.id,
     label: s.naming ? "naming" : s.name || "unnamed",
-    hint: s.running ? "running" : ago(s.updated),
+    hint: s.running ? "running" : (s.unseen ? "done  " : "") + ago(s.updated),
   })));
 }
 
@@ -3203,6 +3236,13 @@ $("composer").onclick = (ev) => {
   if ((ev.target === $("composer") || ev.target.classList.contains("composer-editor")) && !input.hidden) input.focus();
 };
 $("reconnect").onclick = connect;
+
+window.addEventListener("focus", () => {
+  if (state.sid && !state.running) markSeen(state.sid);
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && document.hasFocus() && state.sid && !state.running) markSeen(state.sid);
+});
 
 window.addEventListener("load", async () => {
   if (native) {

@@ -40,6 +40,7 @@ type Meta struct {
 	LastMeter agent.Meter `json:"last_meter"`
 	Plain     bool        `json:"plain,omitempty"` // no tools, not listed, not named
 	Pinned    bool        `json:"pinned,omitempty"`
+	Unseen    bool        `json:"unseen,omitempty"`
 }
 
 type live struct {
@@ -148,7 +149,7 @@ func (l *live) info(id string) proto.SessionInfo {
 	}
 	return proto.SessionInfo{
 		ID: id, Name: l.meta.Name, Icon: l.meta.Icon, Workdir: l.meta.Workdir, Running: l.s != nil && l.s.Running(), Naming: l.naming,
-		Pinned:  l.meta.Pinned,
+		Pinned: l.meta.Pinned, Unseen: l.meta.Unseen,
 		Updated: l.meta.Updated.Unix(), Provider: l.meta.Provider, Model: l.meta.Model, Thinking: l.meta.Thinking, Meter: mt,
 	}
 }
@@ -212,6 +213,44 @@ func (d *Daemon) list() []proto.SessionInfo {
 	return out
 }
 
+// seen clears the unread flag on a finished session without opening it.
+func (d *Daemon) seen(id string) error {
+	d.mu.Lock()
+	l := d.live[id]
+	if l == nil {
+		m, err := d.readMeta(id)
+		if err != nil {
+			d.mu.Unlock()
+			return fmt.Errorf("no such session %q", id)
+		}
+		if !m.Unseen {
+			d.mu.Unlock()
+			return nil
+		}
+		m.Unseen = false
+		err = d.writeMeta(id, m)
+		d.mu.Unlock()
+		if err == nil {
+			d.broadcast((&live{meta: m}).info(id))
+		}
+		return err
+	}
+	d.mu.Unlock()
+	l.mu.Lock()
+	if !l.meta.Unseen {
+		l.mu.Unlock()
+		return nil
+	}
+	l.meta.Unseen = false
+	m := l.meta
+	l.mu.Unlock()
+	if err := d.writeMeta(id, m); err != nil {
+		return err
+	}
+	d.broadcast(l.info(id))
+	return nil
+}
+
 // pin changes a session's pin without opening it: a session that is not
 // loaded has only its meta.json touched.
 func (d *Daemon) pin(id string, pinned bool) error {
@@ -255,6 +294,7 @@ func (d *Daemon) watch(id string, l *live) {
 		if ev.Type == "user" { // a new turn is activity: the session moves up
 			l.mu.Lock()
 			l.meta.Updated = time.Now()
+			l.meta.Unseen = false
 			m := l.meta
 			l.mu.Unlock()
 			d.writeMeta(id, m)
@@ -268,6 +308,9 @@ func (d *Daemon) watch(id string, l *live) {
 		l.mu.Lock()
 		l.meta.Updated = time.Now()
 		l.meta.LastMeter = l.s.Meter()
+		if !plain {
+			l.meta.Unseen = true
+		}
 		needName := l.meta.Name == ""
 		m := l.meta
 		l.mu.Unlock()
@@ -485,6 +528,13 @@ func (d *Daemon) Handle(p *rpc.Peer, method string, raw json.RawMessage) (any, e
 			return nil, err
 		}
 		return nil, d.pin(a.ID, a.Pinned)
+
+	case proto.MSeen:
+		a, err := decode[proto.IDParams](raw)
+		if err != nil {
+			return nil, err
+		}
+		return nil, d.seen(a.ID)
 
 	case proto.MRegen:
 		a, err := decode[proto.IDParams](raw)

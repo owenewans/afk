@@ -160,6 +160,7 @@ type Model struct {
 	pics         map[string]picture // see images.go
 	picRev       int
 	rc           *renderCache
+	focused      bool
 	cellW, cellH int // a cell in pixels, once the terminal told
 	freshIdx     int // the message that is appearing
 	fresh        int // ticks it still takes
@@ -182,7 +183,7 @@ func New(o Options) Model {
 	m := Model{
 		paths: o.Paths, cfg: o.Config, th: th, st: newStyles(th), ta: ta,
 		workIdx: -1, efforts: map[string][]string{}, pics: map[string]picture{},
-		rc: newRenderCache(),
+		rc: newRenderCache(), focused: true,
 	}
 	if o.Config.AutoAttach {
 		m.conn = connecting
@@ -328,6 +329,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m, load = m.loadPictures(!m.running)
 		cmd = tea.Batch(cmd, load)
 	}
+	if m.focused && m.cl != nil && m.sid != "" && !m.running && m.info.Unseen {
+		m.info.Unseen = false
+		m.sessions = slices.Clone(m.sessions)
+		for i := range m.sessions {
+			if m.sessions[i].ID == m.sid {
+				m.sessions[i].Unseen = false
+			}
+		}
+		cmd = tea.Batch(cmd, fire(m.cl, proto.MSeen, proto.IDParams{ID: m.sid}))
+	}
 	if lines := m.panelLines(); len(lines) > 0 {
 		m.ghost = lines
 	}
@@ -343,6 +354,14 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 		m.ta.SetWidth(max(10, m.w-2))
+		return m, nil
+
+	case tea.FocusMsg:
+		m.focused = true
+		return m, nil
+
+	case tea.BlurMsg:
+		m.focused = false
 		return m, nil
 
 	case tickMsg:
@@ -478,6 +497,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		return m, nil
 
 	case tea.KeyPressMsg:
+		m.focused = true
 		return m.onKey(msg)
 
 	case tea.MouseWheelMsg:
@@ -542,7 +562,7 @@ func (m Model) onNotification(n rpc.Msg) Model {
 			return m
 		}
 		if si.ID == m.sid {
-			m.info.Name, m.info.Icon = si.Name, si.Icon
+			m.info.Name, m.info.Icon, m.info.Pinned, m.info.Unseen = si.Name, si.Icon, si.Pinned, si.Unseen
 		}
 		known := false
 		for i := range m.sessions {
@@ -1018,7 +1038,7 @@ func (m Model) sessionItems() []menuItem {
 	items := []menuItem{{id: "new", label: "new", icon: m.glyph("cog")}}
 	for _, s := range m.sessions {
 		mt := s.Meter
-		it := menuItem{id: s.ID, label: s.Name, icon: m.glyph(s.Icon), meter: &mt}
+		it := menuItem{id: s.ID, label: s.Name, icon: m.glyph(s.Icon), meter: &mt, unseen: s.Unseen && !s.Running}
 		if s.Name == "" {
 			it.label = "unnamed"
 		}
@@ -1028,6 +1048,10 @@ func (m Model) sessionItems() []menuItem {
 		switch {
 		case s.Running:
 			it.hint = "running"
+		case s.Unseen && s.Pinned:
+			it.hint = "done  pinned  " + ago(s.Updated)
+		case s.Unseen:
+			it.hint = "done  " + ago(s.Updated)
 		case s.Pinned:
 			it.hint = "pinned  " + ago(s.Updated)
 		default:

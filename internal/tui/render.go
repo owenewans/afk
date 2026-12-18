@@ -39,6 +39,7 @@ func (m Model) View() tea.View {
 	v.Images = pictures
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion // the wheel scrolls the chat
+	v.ReportFocus = true
 	v.WindowTitle = "afk"
 	return v
 }
@@ -504,6 +505,8 @@ func (m Model) menuRow(it menuItem, sel, indent bool, labelW int) string {
 		label = m.levelTextFaded(it.id, label, 0.5, false)
 	case sel:
 		label = st.accent.Bold(true).Render(label)
+	case m.menu.kind == "sessions" && it.unseen:
+		label = st.bold.Render(label)
 	case m.menu.kind == "login" && !it.active:
 		label = st.dim.Render(label)
 	case m.menu.kind == "login":
@@ -512,6 +515,11 @@ func (m Model) menuRow(it menuItem, sel, indent bool, labelW int) string {
 		label = st.fg.Render(label)
 	}
 	hint := st.dim.Render(it.hint)
+	if m.menu.kind == "sessions" && it.unseen {
+		if rest, ok := strings.CutPrefix(it.hint, "done"); ok {
+			hint = st.ok.Render("done") + st.dim.Render(rest)
+		}
+	}
 	if m.menu.kind == "theme" {
 		t := themeByName(it.id)
 		hint = fgc(t.Accent).Render("▆▆ ") + fgc(t.Ok).Render("▆▆ ") + fgc(t.Warn).Render("▆▆ ") + fgc(t.Danger).Render("▆▆")

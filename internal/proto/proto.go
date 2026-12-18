@@ -21,6 +21,7 @@ const (
 	MRename        = "session.rename"
 	MRegen         = "session.regen"
 	MPin           = "session.pin"
+	MSeen          = "session.seen"
 	MSetModel      = "session.model"
 	MSetThinking   = "session.thinking"
 	MImage         = "session.image" // ImageParams -> ImageResult: a picture an answer shows
@@ -59,6 +60,7 @@ type SessionInfo struct {
 	Running  bool        `json:"running"`
 	Naming   bool        `json:"naming"` // a name is being generated
 	Pinned   bool        `json:"pinned,omitempty"`
+	Unseen   bool        `json:"unseen,omitempty"`
 	Updated  int64       `json:"updated"` // unix seconds
 	Provider string      `json:"provider"`
 	Model    string      `json:"model"`

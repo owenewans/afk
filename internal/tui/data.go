@@ -59,6 +59,7 @@ type menuItem struct {
 	header          bool
 	raw             string       // a ready line that is shown, never selected
 	active          bool         // configured (login)
+	unseen          bool         // finished without being viewed (sessions)
 	meter           *agent.Meter // shown in the meter line while hovered (sessions)
 	busy            int          // >0: shimmering, ticks left
 }
